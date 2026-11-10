@@ -12,7 +12,7 @@ export type DialogKind = "new" | "open" | "import" | "settings" | "help" | null;
 export type BookDraft = { title: string; author: string; language: string; template: string };
 const titles = { new: "새 책 만들기", open: "최근 프로젝트", import: "Word 원고 가져오기", settings: "책 설정", help: "EPUB Studio 안내" };
 const descriptions = {
-  new: "템플릿을 골라 새 원고를 시작하세요. 데모 문서는 디스크에 저장하지 않습니다.",
+  new: "템플릿을 골라 새 원고를 시작하세요. 작업은 로컬에 자동 보관됩니다.",
   open: "최근 프로젝트 목록 예시입니다. 실제 경로는 읽지 않습니다.",
   import: "Word 원고를 책의 본문으로 가져오는 화면입니다.",
   settings: "책 제목, 저자와 언어를 설정합니다. OPF 저장은 후속 구현입니다.",
@@ -84,7 +84,7 @@ export function StudioDialogs({ kind, draft, bookTitle, hasEdits, returnFocus, o
         {kind === "open" && (
           <Button variant="outline" className="recent-card" onClick={onOpenSample}>
             <BookOpenIcon className="size-5" />
-            <span><b>{bookTitle}</b><small>샘플 프로젝트 · 현재 세션</small></span>
+            <span><b>{bookTitle}</b><small>현재 작업 · 로컬 자동 보관</small></span>
           </Button>
         )}
         {kind === "import" && (
@@ -98,14 +98,14 @@ export function StudioDialogs({ kind, draft, bookTitle, hasEdits, returnFocus, o
           <div className="help-content">
             <p>탐색기 → 편집 → 변경 확인 → 내보내기 흐름을 확인할 수 있습니다.</p>
             <p>Ctrl+B: 사이드바 · Ctrl+J: 하단 패널 · Ctrl+S: 저장 데모</p>
-            <p className="muted">프로젝트 저장·DOCX 가져오기·미디어·실제 EPUB/PDF 출력은 아직 제공하지 않습니다. 코드에서 일반 편집으로 전환하면 지원하지 않는 태그가 유실될 수 있습니다.</p>
+            <p className="muted">현재 작업과 휴지통은 로컬에 자동 보관합니다. 프로젝트 폴더로 저장·DOCX 가져오기·실제 EPUB/PDF 출력은 아직 제공하지 않습니다. 코드에서 일반 편집으로 전환하면 지원하지 않는 태그가 유실될 수 있습니다.</p>
           </div>
         )}
         <AlertDialog open={confirmNew} onOpenChange={setConfirmNew}>
           <AlertDialogContent onCloseAutoFocus={(event) => { event.preventDefault(); createButton.current?.focus(); }}>
             <AlertDialogHeader>
               <AlertDialogTitle>편집 내용과 기록을 지울까요?</AlertDialogTitle>
-              <AlertDialogDescription>현재 데모의 편집 내용과 내보내기 기록을 지우고 새 책을 만듭니다. 이 작업은 되돌릴 수 없습니다.</AlertDialogDescription>
+              <AlertDialogDescription>현재 책의 편집 내용과 내보내기 기록을 지우고 새 책을 만듭니다. 휴지통의 항목은 계속 보관됩니다.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>취소</AlertDialogCancel>

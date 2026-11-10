@@ -23,6 +23,8 @@ test("책 제목 옆에서 CSS와 텍스트 파일을 추가하고 종류별 메
   await expect(page.getByRole('alertdialog')).toContainText('파일.txt');
   await page.getByRole('alertdialog').getByRole('button', { name: '삭제', exact: true }).click();
   await expect(file).toHaveCount(0);
+  await page.getByRole('button', { name: '파일.txt 복원', exact: true }).click();
+  await expect(file).toBeVisible();
   await page.locator('summary').filter({ hasText: /^스타일$/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'CSS 추가', exact: true }).click();
   await expect(page.getByRole('button', { name: '스타일3.css', exact: true })).toBeVisible();
@@ -50,6 +52,9 @@ test("이미지를 추가하고 이미지 전용 메뉴로 복제·삭제한다"
   await page.getByRole('alertdialog').getByRole('button', { name: '삭제', exact: true }).click();
   await expect(copy).toHaveCount(0);
   await expect(image).toBeVisible();
+  await page.getByRole('button', { name: 'cover 복사본.png 복원', exact: true }).click();
+  await expect(copy).toBeVisible();
+  await expect(page.getByRole('img', { name: 'cover 복사본.png', exact: true })).toBeVisible();
 });
 
 test("지원하지 않는 이미지 형식은 추가하지 않고 안내한다", async ({ page }) => {

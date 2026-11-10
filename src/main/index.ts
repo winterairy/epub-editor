@@ -2,10 +2,13 @@ import {
   app,
   BrowserWindow,
   Menu,
+  ipcMain,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from "electron";
 import { join } from "node:path";
 import type { Command } from "../shared/commands";
+import { createWorkspaceStore } from "./workspace-store";
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1200,
@@ -88,11 +91,33 @@ function createWindow(): void {
   else
     void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
 }
-app.whenReady().then(() => {
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
+else app.whenReady().then(() => {
+  const store = createWorkspaceStore(join(app.getPath("userData"), "local-workspace"));
+  function checkSender(event: IpcMainInvokeEvent) {
+    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender))
+      throw new Error("Workspace access denied");
+  }
+  ipcMain.handle("workspace:load", async (event) => {
+    checkSender(event);
+    try { return await store.load(); }
+    catch { throw new Error("Unable to read local workspace"); }
+  });
+  ipcMain.handle("workspace:save", async (event, snapshot: unknown) => {
+    checkSender(event);
+    try { await store.save(snapshot); }
+    catch { throw new Error("Unable to save local workspace"); }
+  });
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+app.on("second-instance", () => {
+  const window = BrowserWindow.getAllWindows()[0];
+  if (window?.isMinimized()) window.restore();
+  window?.focus();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

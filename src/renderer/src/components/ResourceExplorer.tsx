@@ -2,8 +2,10 @@ import { useRef, useState } from "react";
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { CodeBracketIcon, DocumentDuplicateIcon, DocumentTextIcon, PhotoIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { Doc, DocKind } from "../lib/documents";
+import type { TrashDoc } from "../lib/workspace-storage";
 import { Button } from "./ui/button";
 import { IconButton } from "./IconButton";
+import { TrashBin } from "./TrashBin";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
 const groups = [
@@ -13,14 +15,18 @@ const groups = [
   { kind: "image", title: "이미지", label: "이미지", choice: "이미지…", add: "이미지 가져오기…", icon: PhotoIcon },
 ] as const;
 
-export function ResourceExplorer({ title, docs, activeId, onOpen, onAdd, onDuplicate, onDelete }: {
+export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge }: {
   title: string;
+  bookId: string;
   docs: Doc[];
+  trash: TrashDoc[];
   activeId: string;
   onOpen: (id: string) => void;
   onAdd: (kind: DocKind, afterId?: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  onRestore: (id: string) => void;
+  onPurge: (id?: string) => void;
 }) {
   const [deleting, setDeleting] = useState<Doc | null>(null);
   const [expanded, setExpanded] = useState<Record<DocKind, boolean>>({ html: true, css: true, text: true, image: true });
@@ -101,6 +107,11 @@ export function ResourceExplorer({ title, docs, activeId, onOpen, onAdd, onDupli
           </details>
         );
       })}
+      <TrashBin items={trash} bookId={bookId} onRestore={(id) => {
+        const doc = trash.find((item) => item.id === id);
+        if (doc) setExpanded((current) => ({ ...current, [doc.kind]: true }));
+        onRestore(id);
+      }} onPurge={onPurge} />
       <AlertDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
         <AlertDialogContent onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -109,9 +120,9 @@ export function ResourceExplorer({ title, docs, activeId, onOpen, onAdd, onDupli
           else (section.current?.querySelector<HTMLButtonElement>('[aria-current="page"]') ?? addButton.current)?.focus();
         }}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{deletingLabel}를 삭제할까요?</AlertDialogTitle>
+            <AlertDialogTitle>{deletingLabel}를 휴지통으로 이동할까요?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleting?.name}의 내용을 삭제합니다. 이 작업은 되돌릴 수 없습니다.
+              {deleting?.name}을 휴지통으로 옮깁니다. 편집 내용은 보관되며 휴지통에서 복원할 수 있습니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

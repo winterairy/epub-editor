@@ -12,7 +12,9 @@
 | 검색·책 정보 입력 | `Input`, `Label`, `Select`, `ChoiceSelect` |
 | 일반·코드 편집 전환 | 단일 선택 `ToggleGroup` |
 | 파일·하단 패널 | `Tabs`; 방향키 이동과 하단 패널 접기 지원 |
-| 책 항목 관리 | `ResourceExplorer`; 책 제목 옆 추가 메뉴와 폴더·종류별 우클릭 메뉴, 삭제 확인 |
+| 책 항목 관리 | `ResourceExplorer`; 책 제목 옆 Radix `DropdownMenu` 추가 메뉴, 폴더·항목별 `ContextMenu`, `AlertDialog` 삭제 확인. 페이지·CSS·텍스트 파일·이미지의 메뉴를 구분 |
+| 휴지통 | `TrashBin`; 삭제 항목 복원, 우클릭 메뉴, 개별 영구 삭제·비우기의 `AlertDialog` 확인. 복원 시 내용과 순서를 유지하며 이름 충돌은 덮어쓰기 없이 처리 |
+| 로컬 보관 | `useWorkspace`의 저장 직렬화·성공 후 휴지통 변경 반영, 상태 표시·실패 재시도. Electron은 제한된 IPC와 원자적 파일 교체, 브라우저는 IndexedDB 트랜잭션과 창 잠금 사용 |
 
 본문 서식은 각 버튼을 한 번 누르면 적용하고 다시 누르면 해당 서식만 해제한다. 선택 영역 또는 커서 위치의 서식 상태를 `aria-pressed`와 녹색 배경·테두리로 표시한다. 구분선은 본문에 선을 삽입하는 액션이다.
 

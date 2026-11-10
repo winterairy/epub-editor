@@ -23,6 +23,8 @@ import { ChoiceSelect } from "./components/ChoiceSelect";
 import { StudioMenubar } from "./components/StudioMenubar";
 import { ResourceExplorer } from "./components/ResourceExplorer";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
+import { useWorkspace } from "./lib/useWorkspace";
+import type { Workspace } from "./lib/workspace-storage";
 import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
 
 type Panel = "changes" | "validation" | "history";
@@ -103,12 +105,16 @@ function plainText(html: string): string {
   return dom.body.textContent ?? "";
 }
 
-export function App() {
-  const [docs, setDocs] = useState<Doc[]>(initialDocs);
-  const [structureDirty, setStructureDirty] = useState(false);
-  const [activeId, setActiveId] = useState("chapter1");
-  const [tabs, setTabs] = useState(["chapter1", "style"]);
-  const [book, setBook] = useState({ title: "이야기의 시작", author: "나의 이름", language: "ko" });
+export function App({ recovered }: { recovered?: Workspace }) {
+  const { workspace, setDocs, setBook, setOrder, setStructureDirty, commit,
+    isBusy: storageBusy, isSaving, error: storageError, retry } = useWorkspace(() => recovered ?? {
+      version: 1, bookId: crypto.randomUUID(), docs: initialDocs, trash: [],
+      order: initialDocs.map((doc) => doc.id), structureDirty: false,
+      book: { title: "이야기의 시작", author: "나의 이름", language: "ko" },
+    });
+  const { docs, trash, book, bookId, order: documentOrder, structureDirty } = workspace;
+  const [activeId, setActiveId] = useState(recovered ? recovered.docs[0]?.id ?? "" : "chapter1");
+  const [tabs, setTabs] = useState(recovered ? recovered.docs.slice(0, 1).map((doc) => doc.id) : ["chapter1", "style"]);
   const [mode, setMode] = useState<"rich" | "code">("rich");
   const [activity, setActivity] = useState<Activity>("explorer");
   const [sidebar, setSidebar] = useState(true);
@@ -288,11 +294,17 @@ export function App() {
     const lastItem = docs.filter((item) => item.kind === kind).at(-1);
     const insertAt = source ? docs.indexOf(source) + 1 : lastItem ? docs.indexOf(lastItem) + 1 : docs.length;
     next.splice(insertAt, 0, doc);
+    const previousId = next[insertAt - 1]?.id;
+    setOrder((current) => {
+      const order = [...current];
+      order.splice(previousId ? order.indexOf(previousId) + 1 : 0, 0, doc.id);
+      return order;
+    });
     setDocs(next);
     setStructureDirty(true);
     openDoc(doc.id);
     if (!duplicate) setMode("rich");
-    setNotice(`${name} ${duplicate ? "복제" : "추가"} · 세션 메모리에만 반영됩니다.`);
+    setNotice(`${name} ${duplicate ? "복제" : "추가"} · 로컬에 자동 보관됩니다.`);
   }
   async function importImages(files: File[]) {
     if (!files.length) return;
@@ -312,13 +324,22 @@ export function App() {
         return { name: file.name, text };
       }));
       if (generation !== importGeneration.current) return;
-      const next = [...docsRef.current];
-      for (const image of images)
-        next.push({ ...image, id: crypto.randomUUID(), name: uniqueName(image.name, next), kind: "image", saved: "" });
-      setDocs(next);
-      setStructureDirty(true);
-      openDoc(next[next.length - 1].id);
-      setNotice(`이미지 ${images.length}개 추가 · 세션 메모리에만 반영됩니다.`);
+      let lastId: string | undefined;
+      if (!await commit((current) => {
+        if (generation !== importGeneration.current) return current;
+        const next = [...current.docs];
+        const importedIds: string[] = [];
+        for (const image of images) {
+          const id = crypto.randomUUID();
+          next.push({ ...image, id, name: uniqueName(image.name, next), kind: "image", saved: "" });
+          importedIds.push(id);
+          lastId = id;
+        }
+        return { ...current, docs: next, order: [...current.order, ...importedIds], structureDirty: true };
+      })) return;
+      if (!lastId) return;
+      openDoc(lastId);
+      setNotice(`이미지 ${images.length}개 추가 · 로컬에 자동 보관됩니다.`);
     } catch (error) {
       if (generation === importGeneration.current)
         setNotice(error instanceof Error ? error.message : "이미지를 읽지 못했습니다.");
@@ -329,8 +350,10 @@ export function App() {
     if (index < 0) return;
     const next = docs.filter((doc) => doc.id !== id);
     const nextTabs = tabs.filter((tab) => tab !== id);
-    setDocs(next);
-    setStructureDirty(true);
+    if (!await commit((current) => ({
+      ...current, docs: next, structureDirty: true,
+      trash: [...current.trash, { ...docs[index], originBookId: bookId, originTitle: book.title, originalOrder: [...documentOrder] }],
+    }))) return;
     if (id === activeId) {
       const kind = docs[index].kind;
       const siblings = next.filter((doc) => doc.kind === kind);
@@ -340,7 +363,30 @@ export function App() {
       if (target && !nextTabs.includes(target)) nextTabs.push(target);
     }
     setTabs(nextTabs);
-    setNotice(`${docs[index].name} 삭제 (데모)`);
+    setNotice(`${docs[index].name}을 휴지통으로 이동했습니다. 휴지통에서 복원할 수 있습니다.`);
+  }
+  async function restoreDocument(id: string) {
+    const doc = trash.find((item) => item.id === id);
+    if (!doc) return;
+    const name = uniqueName(doc.name, docs);
+    const { originBookId, originTitle, originalOrder, ...restored } = doc;
+    const order = originBookId === bookId ? documentOrder : [...documentOrder, id];
+    const positions = new Map(order.map((item, index) => [item, index]));
+    const next = [...docs, { ...restored, name }].sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
+    if (!await commit((current) => ({ ...current, docs: next, order, structureDirty: true,
+      trash: current.trash.filter((item) => item.id !== id),
+    }))) return;
+    openDoc(id);
+    setNotice(`${originBookId === bookId ? "" : `${originTitle}의 항목을 현재 책으로 `}${name === doc.name ? `${name} 복원` : `${doc.name} 복원 · 이름이 겹쳐 ${name}으로 복원했습니다.`}`);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.sidebar [aria-current="page"]')?.focus());
+  }
+  async function purgeTrash(id?: string) {
+    const removedIds = new Set(trash.filter((doc) => id === undefined || doc.id === id).map((doc) => doc.id));
+    if (!await commit((current) => ({ ...current,
+      trash: current.trash.filter((doc) => !removedIds.has(doc.id)),
+      order: current.order.filter((docId) => !removedIds.has(docId)), structureDirty: true,
+    }))) return;
+    setNotice(id ? "휴지통 항목을 영구 삭제했습니다." : "휴지통을 비웠습니다.");
   }
   function showPanel(next: Panel) {
     setPanelOpen((current) => panel !== next || !current);
@@ -416,9 +462,9 @@ export function App() {
     const title = titleDraft.trim() || "새로운 책";
     const text = `<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`;
     const newDocs = [{ ...initialDocs[0], id: crypto.randomUUID(), text, saved: text }, { ...initialDocs[2], id: crypto.randomUUID() }];
-    setDocs(newDocs);
-    setStructureDirty(false);
-    setBook({ title, author: "나의 이름", language: "ko" });
+    if (!await commit((current) => ({ ...current, docs: newDocs, order: newDocs.map((doc) => doc.id),
+      bookId: crypto.randomUUID(), book: { title, author: "나의 이름", language: "ko" }, structureDirty: false,
+    }))) return;
     setTabs([newDocs[0].id]);
     setActiveId(newDocs[0].id);
     setMode("rich");
@@ -449,7 +495,11 @@ export function App() {
   }
   return (
     <TooltipProvider delayDuration={300}>
-    <div className="studio">
+    {storageError && <div className="storage-error" role="alert">
+      <span>로컬 보관에 실패했습니다. 휴지통 작업은 저장 성공 시에만 완료됩니다. 저장 공간과 권한을 확인하고 다시 시도하세요.</span>
+      <Button onClick={() => void retry()} disabled={storageBusy}>보관 다시 시도</Button>
+    </div>}
+    <div className="studio" inert={storageBusy || undefined} aria-busy={storageBusy}>
       <input ref={imageInput} type="file" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? []);
@@ -523,11 +573,11 @@ export function App() {
               </div>
               {activity === "explorer" && (
                 <>
-                  <ResourceExplorer title={book.title} docs={docs} activeId={activeId}
+                  <ResourceExplorer title={book.title} bookId={bookId} docs={docs} trash={trash} activeId={activeId}
                     onOpen={openDoc} onAdd={addDocument} onDuplicate={(id) => {
                       const doc = docs.find((item) => item.id === id);
                       if (doc) addDocument(doc.kind, id, true);
-                    }} onDelete={deleteDocument} />
+                    }} onDelete={deleteDocument} onRestore={restoreDocument} onPurge={purgeTrash} />
                   <Button variant="ghost"
                     className="sidebar-action"
                     onClick={() => command("settings")}
@@ -570,7 +620,7 @@ export function App() {
                   <PhotoIcon className="empty-icon size-10" aria-hidden="true" />
                   <h3>책에 장면을 더하세요</h3>
                   <p className="muted">
-                    이미지와 GIF를 추가하고 확인하세요. 세션 메모리에만 반영됩니다.
+                    이미지와 GIF를 추가하고 확인하세요. 로컬에 자동 보관됩니다.
                   </p>
                   <Button variant="ghost"
                     onClick={() => addDocument("image")}
@@ -949,6 +999,7 @@ export function App() {
           {dirty ? "● 저장하지 않은 변경 · 데모" : "✓ 샘플 상태"} · {notice}
         </span>
         <div>
+          <span role="status" aria-label="로컬 보관 상태">{storageError ? "로컬 보관 실패" : isSaving || storageBusy ? "로컬 보관 중…" : "로컬 보관 완료"}</span>
           <span>
             {active?.kind === "html"
               ? `${plainText(active.text).length}자`
@@ -965,7 +1016,7 @@ export function App() {
         kind={dialog}
         draft={{ title: titleDraft, author: authorDraft, language: languageDraft, template }}
         bookTitle={book.title}
-        hasEdits={dirty || history.length > 0}
+        hasEdits={dirty || history.length > 0 || trash.length > 0}
         returnFocus={dialogReturnFocus}
         onChange={(draft) => {
           if (draft.title !== undefined) setTitleDraft(draft.title);
