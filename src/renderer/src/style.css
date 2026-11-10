@@ -730,7 +730,11 @@ dialog p {
   border: 0;
   background: transparent;
   box-shadow: none;
+  outline: none;
   color: inherit;
+}
+.file-tab:has([data-slot="tabs-trigger"]:focus-visible) {
+  background: #313a45;
 }
 .file-tab [data-slot="tabs-trigger"]::after,
 .panel-tab-list [data-slot="tabs-trigger"]::after {
