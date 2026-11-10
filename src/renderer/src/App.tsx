@@ -21,15 +21,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 import { IconButton } from "./components/IconButton";
 import { ChoiceSelect } from "./components/ChoiceSelect";
 import { StudioMenubar } from "./components/StudioMenubar";
+import { ResourceExplorer } from "./components/ResourceExplorer";
+import { uniqueName, type Doc, type DocKind } from "./lib/documents";
 import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
 
-type Doc = {
-  id: string;
-  name: string;
-  text: string;
-  kind: "html" | "css";
-  saved: string;
-};
 type Panel = "changes" | "validation" | "history";
 type Activity = "explorer" | "search" | "media" | "templates";
 const readFormatState = (editor: Editor) => ({
@@ -110,8 +105,10 @@ function plainText(html: string): string {
 
 export function App() {
   const [docs, setDocs] = useState<Doc[]>(initialDocs);
+  const [structureDirty, setStructureDirty] = useState(false);
   const [activeId, setActiveId] = useState("chapter1");
   const [tabs, setTabs] = useState(["chapter1", "style"]);
+  const [book, setBook] = useState({ title: "이야기의 시작", author: "나의 이름", language: "ko" });
   const [mode, setMode] = useState<"rich" | "code">("rich");
   const [activity, setActivity] = useState<Activity>("explorer");
   const [sidebar, setSidebar] = useState(true);
@@ -128,11 +125,6 @@ export function App() {
     Math.min(360, Math.max(180, readSize("sidebar-width", 240))),
   );
   const [dialog, setDialog] = useState<DialogKind>(null);
-  const [book, setBook] = useState({
-    title: "이야기의 시작",
-    author: "나의 이름",
-    language: "ko",
-  });
   const [titleDraft, setTitleDraft] = useState("");
   const [authorDraft, setAuthorDraft] = useState("");
   const [languageDraft, setLanguageDraft] = useState("ko");
@@ -140,7 +132,7 @@ export function App() {
   const [search, setSearch] = useState("");
   const [format, setFormat] = useState<"EPUB" | "PDF">("EPUB");
   const [baseline, setBaseline] = useState<
-    Record<string, Record<string, string>>
+    Record<string, Record<string, Doc>>
   >({ EPUB: {}, PDF: {} });
   const [history, setHistory] = useState<string[]>([]);
   const [validation, setValidation] = useState(false);
@@ -151,11 +143,13 @@ export function App() {
   const docsRef = useRef(docs);
   docsRef.current = docs;
   const codeContainer = useRef<HTMLDivElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const importGeneration = useRef(0);
   const codeEditor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const dialogReturnFocus = useRef<HTMLElement | null>(null);
   const panelClickWasOpen = useRef(false);
   const commandRef = useRef<(command: Command) => void>(() => {});
-  const dirty = docs.some((doc) => doc.text !== doc.saved);
+  const dirty = structureDirty || docs.some((doc) => doc.text !== doc.saved);
   const updateText = (id: string, text: string) =>
     setDocs((current) =>
       current.map((doc) => (doc.id === id ? { ...doc, text } : doc)),
@@ -179,13 +173,14 @@ export function App() {
     const doc = docsRef.current.find((doc) => doc.id === activeId);
     if (
       !doc ||
-      (mode !== "code" && doc.kind !== "css") ||
+      doc.kind === "image" ||
+      (mode !== "code" && doc.kind === "html") ||
       !codeContainer.current
     )
       return;
     const instance = monaco.editor.create(codeContainer.current, {
       value: doc.text,
-      language: doc.kind,
+      language: doc.kind === "text" ? "plaintext" : doc.kind,
       theme: "vs-dark",
       automaticLayout: true,
       minimap: { enabled: false },
@@ -194,7 +189,7 @@ export function App() {
       fontFamily: '"D2Coding", Consolas, monospace',
       fontSize: 14,
       padding: { top: 20 },
-      ariaLabel: doc.kind === "css" ? "CSS 코드 편집" : "HTML 코드 편집",
+      ariaLabel: doc.kind === "css" ? "CSS 코드 편집" : doc.kind === "text" ? "텍스트 파일 편집" : "HTML 코드 편집",
     });
     codeEditor.current = instance;
     // 정렬만으로 바뀐 내용은 변경으로 표시하지 않도록 저장본도 함께 맞춘다.
@@ -267,6 +262,86 @@ export function App() {
     setTabs(next);
     if (id === activeId) setActiveId(next.at(-1) ?? "");
   }
+  function addDocument(kind: DocKind, afterId?: string, duplicate = false) {
+    if (kind === "image" && !duplicate) {
+      imageInput.current?.click();
+      return;
+    }
+    const source = docs.find((doc) => doc.id === afterId && doc.kind === kind);
+    if (duplicate && !source) return;
+    let name: string;
+    if (duplicate && source) {
+      name = uniqueName(source.name, docs, true);
+    } else if (kind === "html") {
+      let number = 1;
+      while (docs.some((doc) => doc.name === `${number}장.xhtml`)) number++;
+      name = `${number}장.xhtml`;
+    } else {
+      name = uniqueName(kind === "css" ? "스타일.css" : "파일.txt", docs);
+    }
+    const doc: Doc = {
+      id: crypto.randomUUID(), name, kind,
+      text: duplicate && source ? source.text : kind === "html" ? "<h1>새 페이지</h1><p></p>" : kind === "css" ? "/* 책 스타일 */\n" : "",
+      saved: "",
+    };
+    const next = [...docs];
+    const lastItem = docs.filter((item) => item.kind === kind).at(-1);
+    const insertAt = source ? docs.indexOf(source) + 1 : lastItem ? docs.indexOf(lastItem) + 1 : docs.length;
+    next.splice(insertAt, 0, doc);
+    setDocs(next);
+    setStructureDirty(true);
+    openDoc(doc.id);
+    if (!duplicate) setMode("rich");
+    setNotice(`${name} ${duplicate ? "복제" : "추가"} · 세션 메모리에만 반영됩니다.`);
+  }
+  async function importImages(files: File[]) {
+    if (!files.length) return;
+    const generation = importGeneration.current;
+    try {
+      if (files.some((file) => file.size > 20 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024)
+        throw new Error("이미지는 파일당 20MB, 한 번에 총 50MB까지 추가할 수 있습니다.");
+      const images = await Promise.all(files.map(async (file) => {
+        if (!["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"].includes(file.type))
+          throw new Error("PNG, JPEG, GIF, WebP, AVIF, BMP 이미지를 선택하세요.");
+        const text = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error(`${file.name}을 읽지 못했습니다.`));
+          reader.readAsDataURL(file);
+        });
+        return { name: file.name, text };
+      }));
+      if (generation !== importGeneration.current) return;
+      const next = [...docsRef.current];
+      for (const image of images)
+        next.push({ ...image, id: crypto.randomUUID(), name: uniqueName(image.name, next), kind: "image", saved: "" });
+      setDocs(next);
+      setStructureDirty(true);
+      openDoc(next[next.length - 1].id);
+      setNotice(`이미지 ${images.length}개 추가 · 세션 메모리에만 반영됩니다.`);
+    } catch (error) {
+      if (generation === importGeneration.current)
+        setNotice(error instanceof Error ? error.message : "이미지를 읽지 못했습니다.");
+    }
+  }
+  async function deleteDocument(id: string) {
+    const index = docs.findIndex((doc) => doc.id === id);
+    if (index < 0) return;
+    const next = docs.filter((doc) => doc.id !== id);
+    const nextTabs = tabs.filter((tab) => tab !== id);
+    setDocs(next);
+    setStructureDirty(true);
+    if (id === activeId) {
+      const kind = docs[index].kind;
+      const siblings = next.filter((doc) => doc.kind === kind);
+      const siblingIndex = docs.slice(0, index).filter((doc) => doc.kind === kind).length;
+      const target = siblings[Math.min(siblingIndex, siblings.length - 1)]?.id ?? nextTabs.at(-1) ?? "";
+      setActiveId(target);
+      if (target && !nextTabs.includes(target)) nextTabs.push(target);
+    }
+    setTabs(nextTabs);
+    setNotice(`${docs[index].name} 삭제 (데모)`);
+  }
   function showPanel(next: Panel) {
     setPanelOpen((current) => panel !== next || !current);
     setPanel(next);
@@ -286,6 +361,7 @@ export function App() {
       setDialog(command);
     } else if (command === "save") {
       setDocs((current) => current.map((doc) => ({ ...doc, saved: doc.text })));
+      setStructureDirty(false);
       setNotice("저장 동작 데모 · PC에는 파일을 쓰지 않았습니다.");
     } else if (command === "sidebar") setSidebar((value) => !value);
     else if (command === "panel") setPanelOpen((value) => !value);
@@ -294,8 +370,8 @@ export function App() {
       setActivity(command);
       setSidebar(true);
     } else if (command === "code" || command === "rich") {
-      if (active?.kind === "css" && command === "rich") {
-        setNotice("CSS는 코드 편집으로 열립니다.");
+      if (active && active.kind !== "html" && command === "rich") {
+        setNotice("일반 편집은 책 페이지에서 사용할 수 있습니다.");
         return;
       }
       if (command === "rich")
@@ -335,13 +411,16 @@ export function App() {
     element.addEventListener("pointerup", stop);
     element.addEventListener("pointercancel", stop);
   }
-  function newBook() {
+  async function newBook() {
+    importGeneration.current++;
     const title = titleDraft.trim() || "새로운 책";
     const text = `<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`;
-    setDocs([{ ...initialDocs[0], text, saved: text }, initialDocs[2]]);
+    const newDocs = [{ ...initialDocs[0], id: crypto.randomUUID(), text, saved: text }, { ...initialDocs[2], id: crypto.randomUUID() }];
+    setDocs(newDocs);
+    setStructureDirty(false);
     setBook({ title, author: "나의 이름", language: "ko" });
-    setTabs(["chapter1"]);
-    setActiveId("chapter1");
+    setTabs([newDocs[0].id]);
+    setActiveId(newDocs[0].id);
     setMode("rich");
     editor?.commands.setContent(text, { emitUpdate: false });
     setBaseline({ EPUB: {}, PDF: {} });
@@ -350,13 +429,14 @@ export function App() {
     setDialog(null);
     setNotice(`${template}으로 새 책 생성 데모`);
   }
-  const changedDocs = docs.filter(
-    (doc) => baseline[format][doc.id] !== doc.text,
-  );
+  const changedDocs = [
+    ...docs.filter((doc) => baseline[format][doc.id]?.text !== doc.text || baseline[format][doc.id]?.name !== doc.name).map((doc) => ({ ...doc, deleted: false })),
+    ...Object.values(baseline[format]).filter((doc) => !docs.some((current) => current.id === doc.id)).map((doc) => ({ ...doc, text: "", deleted: true })),
+  ];
   function demoExport() {
     setBaseline((current) => ({
       ...current,
-      [format]: Object.fromEntries(docs.map((doc) => [doc.id, doc.text])),
+      [format]: Object.fromEntries(docs.map((doc) => [doc.id, { ...doc }])),
     }));
     setHistory((current) => [
       `${format} · ${new Date().toLocaleTimeString("ko-KR")} · 출력 흐름 데모 (파일 생성 없음)`,
@@ -370,6 +450,12 @@ export function App() {
   return (
     <TooltipProvider delayDuration={300}>
     <div className="studio">
+      <input ref={imageInput} type="file" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          void importImages(files);
+        }} />
       <header className="titlebar">
         <span className="brand">
           <BookOpenIcon className="size-5" aria-hidden="true" /> <b>EPUB STUDIO</b>
@@ -437,48 +523,11 @@ export function App() {
               </div>
               {activity === "explorer" && (
                 <>
-                  <div className="project-name">▾ {book.title}</div>
-                  <details open>
-                    <summary>본문</summary>
-                    {docs
-                      .filter((doc) => doc.kind === "html")
-                      .map((doc) => (
-                        <Button variant="ghost"
-                          className={`tree-file ${activeId === doc.id ? "selected" : ""}`}
-                          key={doc.id}
-                          aria-label={doc.name}
-                          onClick={() => openDoc(doc.id)}
-                        >
-                          <DocumentTextIcon className="file-icon size-4" aria-hidden="true" />
-                          {doc.name}
-                          {doc.text !== doc.saved && (
-                            <span className="dirty-dot">●</span>
-                          )}
-                        </Button>
-                      ))}
-                  </details>
-                  <details open>
-                    <summary>스타일</summary>
-                    {docs
-                      .filter((doc) => doc.kind === "css")
-                      .map((doc) => (
-                        <Button variant="ghost"
-                          key={doc.id}
-                          className={`tree-file ${activeId === doc.id ? "selected" : ""}`}
-                          aria-label={doc.name}
-                          onClick={() => openDoc(doc.id)}
-                        >
-                          <CodeBracketIcon className="file-icon css size-4" aria-hidden="true" />
-                          {doc.name}
-                        </Button>
-                      ))}
-                  </details>
-                  <details>
-                    <summary>이미지</summary>
-                    <p className="muted sidebar-note">
-                      미디어를 첨부하면 여기에 표시됩니다.
-                    </p>
-                  </details>
+                  <ResourceExplorer title={book.title} docs={docs} activeId={activeId}
+                    onOpen={openDoc} onAdd={addDocument} onDuplicate={(id) => {
+                      const doc = docs.find((item) => item.id === id);
+                      if (doc) addDocument(doc.kind, id, true);
+                    }} onDelete={deleteDocument} />
                   <Button variant="ghost"
                     className="sidebar-action"
                     onClick={() => command("settings")}
@@ -499,7 +548,7 @@ export function App() {
                   <p className="muted sidebar-note">샘플 본문 검색</p>
                   {search &&
                     docs
-                      .filter((doc) => plainText(doc.text).includes(search))
+                      .filter((doc) => doc.kind !== "image" && plainText(doc.text).includes(search))
                       .map((doc) => (
                         <Button variant="ghost"
                           className="search-result"
@@ -512,7 +561,7 @@ export function App() {
                       ))}
                   {search &&
                     !docs.some((doc) =>
-                      plainText(doc.text).includes(search),
+                      doc.kind !== "image" && plainText(doc.text).includes(search),
                     ) && <p className="sidebar-note">검색 결과가 없습니다.</p>}
                 </>
               )}
@@ -521,16 +570,18 @@ export function App() {
                   <PhotoIcon className="empty-icon size-10" aria-hidden="true" />
                   <h3>책에 장면을 더하세요</h3>
                   <p className="muted">
-                    이미지와 GIF를 관리할 공간입니다. 첨부 기능은 후속
-                    개발됩니다.
+                    이미지와 GIF를 추가하고 확인하세요. 세션 메모리에만 반영됩니다.
                   </p>
                   <Button variant="ghost"
-                    onClick={() =>
-                      setNotice("미디어 첨부는 후속 개발 예정입니다.")
-                    }
+                    onClick={() => addDocument("image")}
                   >
-                    미디어 첨부 (예정)
+                    이미지 추가…
                   </Button>
+                  {docs.filter((doc) => doc.kind === "image").map((doc) => (
+                    <Button key={doc.id} variant="ghost" className="tree-file" onClick={() => openDoc(doc.id)}>
+                      <PhotoIcon className="size-4" aria-hidden="true" /><span className="page-name">{doc.name}</span>
+                    </Button>
+                  ))}
                 </div>
               )}
               {activity === "templates" && (
@@ -588,7 +639,7 @@ export function App() {
                   className={`file-tab ${activeId === id ? "selected" : ""}`}
                 >
                   <TabsTrigger value={id}>
-                    {doc.kind === "css" ? <CodeBracketIcon aria-hidden="true" /> : <DocumentTextIcon aria-hidden="true" />} {doc.name}
+                    {doc.kind === "image" ? <PhotoIcon aria-hidden="true" /> : doc.kind === "css" ? <CodeBracketIcon aria-hidden="true" /> : <DocumentTextIcon aria-hidden="true" />} {doc.name}
                     {doc.text !== doc.saved && " ●"}
                   </TabsTrigger>
                   <IconButton
@@ -604,7 +655,7 @@ export function App() {
           {active ? (
             <TabsContent value={activeId} forceMount className="document-content" aria-label={`${active.name} 편집 작업 공간`}>
               <div className="editor-toolbar">
-                <span className="breadcrumb">본문 / {active.name}</span>
+                <span className="breadcrumb">{{ html: "본문", css: "스타일", text: "파일", image: "이미지" }[active.kind]} / {active.name}</span>
                 <ToggleGroup type="single" value={mode} onValueChange={(value) => {
                   if (value === "rich" || value === "code") command(value);
                 }} className="mode-switch" aria-label="편집 모드" size="sm">
@@ -637,7 +688,12 @@ export function App() {
                   className={`editor-area ${mode === "rich" && active.kind === "html" ? "rich" : ""}`}
                   aria-label="편집 작업 공간"
                 >
-                  {mode === "rich" && active.kind === "html" ? (
+                  {active.kind === "image" ? (
+                    <div className="image-viewer">
+                      <img src={active.text} alt={active.name} />
+                      <p>{active.name}</p>
+                    </div>
+                  ) : mode === "rich" && active.kind === "html" ? (
                     <>
                       <div className="format-toolbar">
                         {formatGroups.map((group, index) => (
@@ -804,16 +860,16 @@ export function App() {
                       changedDocs.map((doc) => (
                         <details className="diff-file" key={doc.id}>
                           <summary>
-                            ＋ {doc.name}{" "}
+                            {doc.deleted ? "−" : "＋"} {doc.name}{" "}
                             <span>
-                              {baseline[format][doc.id] === undefined
+                              {doc.deleted ? "삭제" : baseline[format][doc.id] === undefined
                                 ? "추가"
                                 : "수정"}
                             </span>
                           </summary>
-                          <pre>
+                          {doc.kind === "image" ? <p>이미지 {doc.deleted ? "삭제" : baseline[format][doc.id] ? "변경" : "추가"}</p> : <pre>
                             {diffLines(
-                              baseline[format][doc.id] ?? "",
+                              baseline[format][doc.id]?.text ?? "",
                               doc.text,
                             ).map((part, index) => (
                               <span
@@ -830,7 +886,7 @@ export function App() {
                                 {part.value}
                               </span>
                             ))}
-                          </pre>
+                          </pre>}
                         </details>
                       ))
                     )}
@@ -896,12 +952,11 @@ export function App() {
           <span>
             {active?.kind === "html"
               ? `${plainText(active.text).length}자`
-              : "CSS"}
+              : active?.kind === "css" ? "CSS" : active?.kind === "image" ? "이미지" : active ? `${active.text.length}자` : ""}
           </span>
           <span>
-            {active?.kind === "css" || mode === "code"
-              ? "코드 편집"
-              : "일반 편집"}
+            {active?.kind === "image" ? "이미지 보기" : active && (active.kind !== "html" || mode === "code")
+              ? "코드 편집" : "일반 편집"}
           </span>
           <Button variant="ghost" onClick={() => command("export")}>{format} <ChevronUpIcon aria-hidden="true" /></Button>
         </div>
