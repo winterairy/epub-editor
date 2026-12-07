@@ -8,23 +8,28 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { ChoiceSelect } from "./ChoiceSelect";
 
-export type DialogKind = "new" | "open" | "import" | "settings" | "help" | null;
+export type DialogKind = "new" | "open" | "import" | "settings" | "export" | "help" | null;
 export type BookDraft = { title: string; author: string; language: string; template: string };
-const titles = { new: "새 책 만들기", open: "최근 프로젝트", import: "Word 원고 가져오기", settings: "책 설정", help: "EPUB Studio 안내" };
+const titles = { new: "새 책 만들기", open: "최근 프로젝트", import: "Word 원고 가져오기", settings: "책 설정", export: "EPUB/PDF 내보내기", help: "EPUB Studio 안내" };
 const descriptions = {
   new: "템플릿을 골라 새 원고를 시작하세요. 작업은 로컬에 자동 보관됩니다.",
   open: "최근 프로젝트 목록 예시입니다. 실제 경로는 읽지 않습니다.",
   import: "Word 원고를 책의 본문으로 가져오는 화면입니다.",
   settings: "책 제목, 저자와 언어를 설정합니다. OPF 저장은 후속 구현입니다.",
+  export: "출력 형식을 고르고 내보냅니다. 흐름 데모이며 실제 파일은 생성하지 않습니다.",
   help: "로컬 전자책 작업실 UI 프로토타입입니다.",
 };
 
-export function StudioDialogs({ kind, draft, bookTitle, hasEdits, returnFocus, onChange, onClose, onCreate, onApply, onOpenSample, onImport }: {
+export function StudioDialogs({ kind, draft, bookTitle, hasEdits, returnFocus, exportInfo, onChange, onFormatChange, onExport, onReviewChanges, onClose, onCreate, onApply, onOpenSample, onImport }: {
   kind: DialogKind;
   draft: BookDraft;
   bookTitle: string;
   hasEdits: boolean;
   returnFocus: RefObject<HTMLElement | null>;
+  exportInfo: { format: string; changedCount: number; first: boolean };
+  onFormatChange: (format: string) => void;
+  onExport: () => void;
+  onReviewChanges: () => void;
   onChange: (draft: Partial<BookDraft>) => void;
   onClose: () => void;
   onCreate: () => void;
@@ -93,6 +98,25 @@ export function StudioDialogs({ kind, draft, bookTitle, hasEdits, returnFocus, o
             <p>Mammoth로 문단·제목·이미지를 가져오는 기능은 후속 단계에서 구현합니다.</p>
             <Button variant="outline" onClick={onImport}>파일 선택 (예정)</Button>
           </>
+        )}
+        {kind === "export" && (
+          <div className="dialog-form">
+            <div className="form-field">
+              <Label htmlFor="export-format">출력 형식</Label>
+              <ChoiceSelect id="export-format" label="출력 형식" value={exportInfo.format} onValueChange={onFormatChange} options={["EPUB", "PDF"].map((value) => ({ value, label: value }))} />
+            </div>
+            <p className="muted">
+              {exportInfo.first
+                ? "첫 내보내기입니다. 전체 내용을 내보냅니다."
+                : exportInfo.changedCount
+                  ? `마지막 내보내기 이후 변경된 항목 ${exportInfo.changedCount}개`
+                  : "마지막 내보내기 이후 변경된 내용이 없습니다."}
+            </p>
+            <div className="dialog-actions">
+              <Button type="button" variant="outline" onClick={onReviewChanges}>변경 내용 보기</Button>
+              <Button type="button" onClick={onExport}>내보내기 (데모)</Button>
+            </div>
+          </div>
         )}
         {kind === "help" && (
           <div className="help-content">

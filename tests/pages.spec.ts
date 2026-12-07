@@ -23,8 +23,8 @@ test("페이지를 추가하고 현재 원고를 독립된 페이지로 복제�
 
 test("삭제를 취소하면 원고를 유지하고 확정하면 탭과 변경 목록에 반영한다", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("tab", { name: /변경 내용/ }).click();
-  await page.getByRole("button", { name: "확인 후 내보내기 (데모)" }).click();
+  await page.getByRole("button", { name: "내보내기", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "내보내기 (데모)" }).click();
   const first = page.getByRole("button", { name: "1장.xhtml", exact: true });
   await first.click();
   const editor = page.getByRole("textbox", { name: "본문 편집" });

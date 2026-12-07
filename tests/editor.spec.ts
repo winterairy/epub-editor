@@ -14,20 +14,26 @@ test("일반 편집과 로컬 Monaco 코드 편집이 연결된다", async ({ pa
   expect(errors).toEqual([]);
 });
 
-test("하단 패널 전환·접기와 형식별 출력 데모", async ({ page }) => {
+test("하단 패널 전환·접기와 출력 데모", async ({ page }) => {
   await page.goto("/");
   const changes = page.getByRole("tab", { name: "변경 내용" });
   await changes.click();
   await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel")).toContainText("첫 내보내기");
-  await page.getByRole("button", { name: "확인 후 내보내기 (데모)" }).click();
+  await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel").getByRole("button", { name: /내보내기/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "내보내기", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "내보내기 (데모)" }).click();
   await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel")).toContainText("파일 생성 없음");
   await changes.click();
   await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel")).toContainText(
     "변경된 내용이 없습니다",
   );
+  // 형식을 바꿔도 비교 기준은 하나이며 패널에는 형식 선택이 없다.
+  await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel").getByRole("combobox")).toHaveCount(0);
+  await page.getByRole("button", { name: "내보내기", exact: true }).click();
   await page.getByRole("combobox", { name: "출력 형식" }).click();
   await page.getByRole("option", { name: "PDF", exact: true }).click();
-  await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel")).toContainText("첫 내보내기");
+  await expect(page.getByRole("dialog")).toContainText("변경된 내용이 없습니다");
+  await page.keyboard.press("Escape");
   await changes.click();
   await expect(page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel")).toHaveCount(0);
   await page.getByRole("tab", { name: "검증 결과" }).click();
@@ -108,6 +114,19 @@ test("코드 편집에서 HTML 블록 태그마다 줄이 나뉜다", async ({ p
   await expect(page.locator(".view-line")).toHaveCount(4);
   await expect(page.locator(".view-line").first()).toHaveText("<h1>새로운 책</h1>");
   await expect(page.getByText("✓ 샘플 상태", { exact: false })).toBeVisible();
+});
+
+test("코드 편집을 열지 않아도 변경 내용에서 블록 태그마다 줄이 나뉜다", async ({ page }) => {
+  await page.goto("/");
+  const editor = page.getByRole("textbox", { name: "본문 편집" });
+  await editor.fill("제목");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("문단");
+  await page.getByRole("tab", { name: /변경 내용/ }).click();
+  const file = page.locator(".diff-file").filter({ hasText: "1장.xhtml" });
+  await file.locator("summary").click();
+  await expect.poll(() => file.locator("pre").evaluate((element) => element.textContent)).toContain("<h1>제목</h1>\n<p>문단</p>");
 });
 
 test("코드 편집기는 D2Coding 글꼴을 쓴다", async ({ page }) => {

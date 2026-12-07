@@ -4,7 +4,8 @@ import type { ChainedCommands, Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import DOMPurify from "dompurify";
 import { diffLines } from "diff";
-import { formatWhenReady, monaco } from "./monaco";
+import { monaco } from "./monaco";
+import { formatHtml } from "./lib/format-html";
 import type { Command } from "../../shared/commands";
 import {
   ArrowDownTrayIcon, Bars3BottomLeftIcon, BoldIcon, BookOpenIcon,
@@ -19,7 +20,6 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 import { IconButton } from "./components/IconButton";
-import { ChoiceSelect } from "./components/ChoiceSelect";
 import { StudioMenubar } from "./components/StudioMenubar";
 import { ResourceExplorer } from "./components/ResourceExplorer";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
@@ -86,7 +86,10 @@ const initialDocs: Doc[] = [
     text: "body {\n  font-family: serif;\n  line-height: 1.8;\n}\n\nh1 { margin-bottom: 1.5em; }",
     saved: "",
   },
-].map((doc) => ({ ...doc, saved: doc.text })) as Doc[];
+].map((doc) => {
+  const text = doc.kind === "html" ? formatHtml(doc.text) : doc.text;
+  return { ...doc, text, saved: text };
+}) as Doc[];
 const labels = {
   changes: "변경 내용",
   validation: "검증 결과",
@@ -137,9 +140,9 @@ export function App({ recovered }: { recovered?: Workspace }) {
   const [template, setTemplate] = useState("빈 책");
   const [search, setSearch] = useState("");
   const [format, setFormat] = useState<"EPUB" | "PDF">("EPUB");
-  const [baseline, setBaseline] = useState<
-    Record<string, Record<string, Doc>>
-  >({ EPUB: {}, PDF: {} });
+  // 마지막으로 성공한 내보내기의 내용. 형식과 무관하게 하나만 두며, 내보낸 적이 없으면 null.
+  const [baseline, setBaseline] = useState<Record<string, Doc> | null>(null);
+  const base = baseline ?? {};
   const [history, setHistory] = useState<string[]>([]);
   const [validation, setValidation] = useState(false);
   const [notice, setNotice] = useState("UI 프로토타입 · 샘플 프로젝트");
@@ -164,7 +167,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
     extensions: [StarterKit],
     content: initialDocs[0].text,
     editorProps: { attributes: { "aria-label": "본문 편집", role: "textbox" } },
-    onUpdate: ({ editor }) => updateText(activeRef.current, editor.getHTML()),
+    onUpdate: ({ editor }) => updateText(activeRef.current, formatHtml(editor.getHTML())),
   });
   const formatState = useEditorState({
     editor,
@@ -184,8 +187,19 @@ export function App({ recovered }: { recovered?: Workspace }) {
       !codeContainer.current
     )
       return;
+    // 코드 편집기는 처음부터 블록 태그마다 줄을 나눈 상태로 연다.
+    // 정렬만으로 바뀐 내용은 변경으로 표시하지 않도록 저장본도 함께 맞춘다.
+    const text = doc.kind === "html" ? formatHtml(doc.text) : doc.text;
+    if (text !== doc.text)
+      setDocs((current) =>
+        current.map((item) =>
+          item.id === doc.id
+            ? { ...item, text, saved: doc.text === doc.saved ? text : item.saved }
+            : item,
+        ),
+      );
     const instance = monaco.editor.create(codeContainer.current, {
-      value: doc.text,
+      value: text,
       language: doc.kind === "text" ? "plaintext" : doc.kind,
       theme: "vs-dark",
       automaticLayout: true,
@@ -198,20 +212,6 @@ export function App({ recovered }: { recovered?: Workspace }) {
       ariaLabel: doc.kind === "css" ? "CSS 코드 편집" : doc.kind === "text" ? "텍스트 파일 편집" : "HTML 코드 편집",
     });
     codeEditor.current = instance;
-    // 정렬만으로 바뀐 내용은 변경으로 표시하지 않도록 저장본도 함께 맞춘다.
-    if (doc.kind === "html")
-      void formatWhenReady(instance).then((formattedOk) => {
-          if (!formattedOk || doc.text !== doc.saved || !instance.getModel())
-            return;
-          const formatted = instance.getValue();
-          setDocs((current) =>
-            current.map((item) =>
-              item.id === doc.id
-                ? { ...item, text: formatted, saved: formatted }
-                : item,
-            ),
-          );
-        });
     const subscription = instance.onDidChangeModelContent(() =>
       updateText(doc.id, instance.getValue()),
     );
@@ -398,6 +398,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
       command === "open" ||
       command === "import" ||
       command === "settings" ||
+      command === "export" ||
       command === "help"
     ) {
       dialogReturnFocus.current = document.activeElement as HTMLElement | null;
@@ -429,7 +430,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
       setValidation(true);
       setPanel("validation");
       setPanelOpen(true);
-    } else if (command === "changes" || command === "export") {
+    } else if (command === "changes") {
       setPanel("changes");
       setPanelOpen(true);
     }
@@ -460,7 +461,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
   async function newBook() {
     importGeneration.current++;
     const title = titleDraft.trim() || "새로운 책";
-    const text = `<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`;
+    const text = formatHtml(`<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`);
     const newDocs = [{ ...initialDocs[0], id: crypto.randomUUID(), text, saved: text }, { ...initialDocs[2], id: crypto.randomUUID() }];
     if (!await commit((current) => ({ ...current, docs: newDocs, order: newDocs.map((doc) => doc.id),
       bookId: crypto.randomUUID(), book: { title, author: "나의 이름", language: "ko" }, structureDirty: false,
@@ -469,21 +470,20 @@ export function App({ recovered }: { recovered?: Workspace }) {
     setActiveId(newDocs[0].id);
     setMode("rich");
     editor?.commands.setContent(text, { emitUpdate: false });
-    setBaseline({ EPUB: {}, PDF: {} });
+    setBaseline(null);
     setHistory([]);
     setValidation(false);
     setDialog(null);
     setNotice(`${template}으로 새 책 생성 데모`);
   }
+  // 줄 나눔만 다른 책 페이지는 변경으로 보지 않도록 정렬한 내용으로 비교한다.
+  const diffText = (doc?: Doc) => (doc?.kind === "html" ? formatHtml(doc.text) : doc?.text ?? "");
   const changedDocs = [
-    ...docs.filter((doc) => baseline[format][doc.id]?.text !== doc.text || baseline[format][doc.id]?.name !== doc.name).map((doc) => ({ ...doc, deleted: false })),
-    ...Object.values(baseline[format]).filter((doc) => !docs.some((current) => current.id === doc.id)).map((doc) => ({ ...doc, text: "", deleted: true })),
+    ...docs.filter((doc) => !base[doc.id] || diffText(base[doc.id]) !== diffText(doc) || base[doc.id]?.name !== doc.name).map((doc) => ({ ...doc, deleted: false })),
+    ...Object.values(base).filter((doc) => !docs.some((current) => current.id === doc.id)).map((doc) => ({ ...doc, text: "", deleted: true })),
   ];
   function demoExport() {
-    setBaseline((current) => ({
-      ...current,
-      [format]: Object.fromEntries(docs.map((doc) => [doc.id, { ...doc }])),
-    }));
+    setBaseline(Object.fromEntries(docs.map((doc) => [doc.id, { ...doc }])));
     setHistory((current) => [
       `${format} · ${new Date().toLocaleTimeString("ko-KR")} · 출력 흐름 데모 (파일 생성 없음)`,
       ...current,
@@ -492,6 +492,8 @@ export function App({ recovered }: { recovered?: Workspace }) {
       `${format} 내보내기 흐름을 확인했습니다. 실제 파일은 생성하지 않았습니다.`,
     );
     setPanel("history");
+    setPanelOpen(true);
+    setDialog(null);
   }
   return (
     <TooltipProvider delayDuration={300}>
@@ -885,26 +887,18 @@ export function App({ recovered }: { recovered?: Workspace }) {
                     <div className="review-header">
                       <div>
                         <b>
-                          {Object.keys(baseline[format]).length
-                            ? "이전 내보내기와 비교"
-                            : "첫 내보내기 · 전체 내용 확인"}
+                          {baseline ? "마지막 내보내기와 비교" : "첫 내보내기 · 전체 내용 확인"}
                         </b>
                         <p>
-                          비교 기준과 기록은 메모리에만 저장됩니다. 실제 파일
-                          출력은 하지 않습니다.
+                          EPUB와 PDF 중 마지막으로 내보낸 내용과 비교합니다. 비교 기준은
+                          메모리에만 저장되며, 내보내기는 파일 메뉴나 편집기 위의
+                          내보내기에서 진행합니다.
                         </p>
                       </div>
-                      <div className="export-format">
-                        <span id="export-format-label">출력 형식</span>
-                        <ChoiceSelect label="출력 형식" value={format} onValueChange={(value) => setFormat(value as "EPUB" | "PDF")} options={["EPUB", "PDF"].map((value) => ({ value, label: value }))} />
-                      </div>
-                      <Button variant="ghost" className="primary" onClick={demoExport}>
-                        확인 후 내보내기 (데모)
-                      </Button>
                     </div>
                     {!changedDocs.length ? (
                       <p className="muted">
-                        이전 {format} 내보내기 이후 변경된 내용이 없습니다.
+                        마지막 내보내기 이후 변경된 내용이 없습니다.
                       </p>
                     ) : (
                       changedDocs.map((doc) => (
@@ -912,15 +906,15 @@ export function App({ recovered }: { recovered?: Workspace }) {
                           <summary>
                             {doc.deleted ? "−" : "＋"} {doc.name}{" "}
                             <span>
-                              {doc.deleted ? "삭제" : baseline[format][doc.id] === undefined
+                              {doc.deleted ? "삭제" : base[doc.id] === undefined
                                 ? "추가"
                                 : "수정"}
                             </span>
                           </summary>
-                          {doc.kind === "image" ? <p>이미지 {doc.deleted ? "삭제" : baseline[format][doc.id] ? "변경" : "추가"}</p> : <pre>
+                          {doc.kind === "image" ? <p>이미지 {doc.deleted ? "삭제" : base[doc.id] ? "변경" : "추가"}</p> : <pre>
                             {diffLines(
-                              baseline[format][doc.id]?.text ?? "",
-                              doc.text,
+                              diffText(base[doc.id]),
+                              diffText(doc),
                             ).map((part, index) => (
                               <span
                                 className={
@@ -1009,7 +1003,6 @@ export function App({ recovered }: { recovered?: Workspace }) {
             {active?.kind === "image" ? "이미지 보기" : active && (active.kind !== "html" || mode === "code")
               ? "코드 편집" : "일반 편집"}
           </span>
-          <Button variant="ghost" onClick={() => command("export")}>{format} <ChevronUpIcon aria-hidden="true" /></Button>
         </div>
       </footer>
       <StudioDialogs
@@ -1023,6 +1016,14 @@ export function App({ recovered }: { recovered?: Workspace }) {
           if (draft.author !== undefined) setAuthorDraft(draft.author);
           if (draft.language !== undefined) setLanguageDraft(draft.language);
           if (draft.template !== undefined) setTemplate(draft.template);
+        }}
+        exportInfo={{ format, changedCount: changedDocs.length, first: !baseline }}
+        onFormatChange={(value) => setFormat(value as "EPUB" | "PDF")}
+        onExport={demoExport}
+        onReviewChanges={() => {
+          setDialog(null);
+          setPanel("changes");
+          setPanelOpen(true);
         }}
         onClose={() => setDialog(null)}
         onCreate={newBook}
