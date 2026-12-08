@@ -140,3 +140,62 @@ test("코드 편집기는 D2Coding 글꼴을 쓴다", async ({ page }) => {
     }),
   ).toBe(true);
 });
+
+test("사이드바와 하단 패널 경계를 끌어 크기를 바꾸고 범위에서 멈춘다", async ({ page }) => {
+  await page.goto("/");
+  const drag = async (name: string, dx: number, dy: number) => {
+    const box = (await page.getByRole("separator", { name }).boundingBox())!;
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  const sidebar = page.getByRole("separator", { name: "사이드바 너비" });
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "240");
+  await drag("사이드바 너비", 50, 0);
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "290");
+  expect(Math.round((await page.locator(".sidebar").boundingBox())!.width)).toBe(290);
+  await drag("사이드바 너비", 400, 0);
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "360");
+  await drag("사이드바 너비", -600, 0);
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "180");
+  // 끌기를 끝낸 뒤에는 포인터를 움직여도 크기가 바뀌지 않는다.
+  await page.mouse.move(400, 300);
+  await expect(sidebar).toHaveAttribute("aria-valuenow", "180");
+
+  await page.getByRole("tab", { name: "변경 내용" }).click();
+  const panel = page.getByRole("separator", { name: "하단 패널 높이" });
+  await expect(panel).toHaveAttribute("aria-valuenow", "220");
+  const max = await panel.getAttribute("aria-valuemax");
+  await drag("하단 패널 높이", 0, -40);
+  await expect(panel).toHaveAttribute("aria-valuenow", "260");
+  const content = page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel");
+  expect(Math.round((await content.boundingBox())!.height)).toBe(260);
+  await drag("하단 패널 높이", 0, -400);
+  await expect(panel).toHaveAttribute("aria-valuenow", max!);
+  await drag("하단 패널 높이", 0, 600);
+  await expect(panel).toHaveAttribute("aria-valuenow", "120");
+});
+
+test("Ctrl+S로 저장 표시가 바뀌고 Ctrl+J로 하단 패널을 접고 편다", async ({ page }) => {
+  await page.goto("/");
+  const status = page.locator(".statusbar");
+  await expect(status).toContainText("✓ 샘플 상태");
+  await page.getByRole("textbox", { name: "본문 편집" }).fill("저장할 원고");
+  await expect(status).toContainText("● 저장하지 않은 변경");
+  await page.keyboard.press("Control+s");
+  await expect(status).toContainText("✓ 샘플 상태");
+  await expect(status).toContainText("저장 동작 데모");
+  await expect(page.getByRole("tab", { name: /1장.xhtml/ })).not.toContainText("●");
+
+  const content = page.getByRole("region", { name: "하단 패널", exact: true }).getByRole("tabpanel");
+  await expect(content).toHaveCount(0);
+  await page.keyboard.press("Control+j");
+  await expect(content).toContainText("첫 내보내기");
+  await expect(page.getByRole("button", { name: "하단 패널 접기" })).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await expect(content).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "하단 패널 펼치기" })).toBeVisible();
+});
