@@ -23,6 +23,8 @@ import { IconButton } from "./components/IconButton";
 import { StudioMenubar } from "./components/StudioMenubar";
 import { ResourceExplorer } from "./components/ResourceExplorer";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
+import { plainText } from "./lib/plain-text";
+import { diffText, changedDocs as listChangedDocs } from "./lib/diff-docs";
 import { useWorkspace } from "./lib/useWorkspace";
 import type { Workspace } from "./lib/workspace-storage";
 import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
@@ -102,10 +104,6 @@ function readSize(key: string, fallback: number): number {
   } catch {
     return fallback;
   }
-}
-function plainText(html: string): string {
-  const dom = new DOMParser().parseFromString(html, "text/html");
-  return dom.body.textContent ?? "";
 }
 
 export function App({ recovered }: { recovered?: Workspace }) {
@@ -476,12 +474,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
     setDialog(null);
     setNotice(`${template}으로 새 책 생성 데모`);
   }
-  // 줄 나눔만 다른 책 페이지는 변경으로 보지 않도록 정렬한 내용으로 비교한다.
-  const diffText = (doc?: Doc) => (doc?.kind === "html" ? formatHtml(doc.text) : doc?.text ?? "");
-  const changedDocs = [
-    ...docs.filter((doc) => !base[doc.id] || diffText(base[doc.id]) !== diffText(doc) || base[doc.id]?.name !== doc.name).map((doc) => ({ ...doc, deleted: false })),
-    ...Object.values(base).filter((doc) => !docs.some((current) => current.id === doc.id)).map((doc) => ({ ...doc, text: "", deleted: true })),
-  ];
+  const changedDocs = listChangedDocs(docs, base);
   function demoExport() {
     setBaseline(Object.fromEntries(docs.map((doc) => [doc.id, { ...doc }])));
     setHistory((current) => [
