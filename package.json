@@ -12,9 +12,9 @@
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && electron-vite build",
+    "build": "pnpm run typecheck && electron-vite build",
     "test:e2e": "playwright test",
-    "package:win": "npm run build && electron-builder --win nsis",
+    "package:win": "pnpm run build && electron-builder --win nsis",
     "postinstall": "node node_modules/electron/install.js"
   },
   "build": {
