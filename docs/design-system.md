@@ -73,7 +73,7 @@ Tailwind Preflight(전역 초기화)도 쓰지 않는다. 제목과 문단의 �
 - 안내 띠의 형태: 배경 `bg-warning-subtle`, 테두리 `border-warning/40`, 앞 아이콘 `text-warning`, 본문 글자 `text-foreground`. 테두리용 토큰은 따로 두지 않는다.
 - 색만으로 뜻을 전하지 않는다. 항상 아이콘(5절)과 글을 함께 쓴다. `success`는 `primary`와 같은 녹색 계열이라 색만으로는 구분되지 않는다.
 - 상태 색을 버튼 배경으로 쓰지 않는다. 버튼은 `default`, `outline`, `ghost`, `destructive`뿐이다.
-- 오류는 기존 `destructive`를 쓴다.
+- 오류는 기존 `destructive`를 쓴다. 오류 안내 띠는 배경 `bg-popover`, 테두리 `border-destructive/40`, 앞 아이콘 `text-destructive`, 글자 `text-popover-foreground`다(옅은 배경 토큰을 따로 두지 않는다).
 
 `ui.css`에 넣을 선언(개발 단계에서 추가한다):
 
@@ -102,9 +102,9 @@ Tailwind Preflight(전역 초기화)도 쓰지 않는다. 제목과 문단의 �
 | `text-lg` | 14.625px | 대화상자 제목 |
 | `text-base` | 13px | 기본 글자, 설명 문단 |
 | `text-sm` | 11.375px | 버튼, 메뉴 항목, 라벨, 입력창, 보조 설명 |
-| `text-xs` | 9.75px | 툴팁, 단축키 표시. 새 화면에서는 이 둘에만 쓴다 |
+| `text-xs` | 9.75px | 기존 툴팁과 메뉴의 단축키 표시에만 남아 있다. 새 화면에는 쓰지 않는다 |
 
-한 화면에 세 단계를 넘기지 않는다. 책 본문 편집 영역의 글자 크기(16px 등)는 UI와 별개이며 `style.css`의 `.tiptap`이 정한다.
+11px보다 작은 글자를 쓰지 않는다(개발 계획 D-16). 새 화면은 `text-sm` 이상만 쓰고, 기존 툴팁과 단축키 글(9.75px)을 키우는 일은 TASK-15에서 다룬다. 한 화면에 세 단계를 넘기지 않는다. 책 본문 편집 영역의 글자 크기(16px 등)는 UI와 별개이며 `style.css`의 `.tiptap`이 정한다.
 
 ### 3.4 간격, 모서리, 그림자, 겹침
 
@@ -126,7 +126,7 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 | `Button` | variant: `default`, `outline`, `ghost`, `destructive` (`secondary`, `link`는 쓰지 않는다) / size: `default` 29px, `sm` 26px | `default`는 화면의 핵심 동작 하나에만. `outline`은 취소·보조, `ghost`는 도구 줄·목록 안, `destructive`는 되돌릴 수 없는 동작의 확인 |
 | `IconButton` (고유) | `ghost`, `icon-sm` 26×26px 고정. `label` 필수, `side`로 툴팁 방향 | 아이콘만 있는 버튼은 모두 이것 |
 | `Dialog` | 닫기 버튼 포함. `DialogFooter` | 입력이나 선택이 있는 작업. 제목과 설명을 항상 넣는다. 최대 너비 416px |
-| `AlertDialog` | size: `default`, `sm` / `AlertDialogMedia`(아이콘 자리) | 되돌릴 수 없는 일의 확인. 제목은 "~할까요?", 설명에 무엇이 사라지고 무엇이 남는지. 취소와 확인 둘만 둔다 |
+| `AlertDialog` | size: `default`, `sm` / `AlertDialogMedia`(아이콘 자리) | 되돌릴 수 없는 일의 확인. 제목은 "~할까요?", 설명에 무엇이 사라지고 무엇이 남는지. 취소와 확인 둘만 둔다. 예외는 미저장 변경 질문 하나로, "저장 안 함"(`outline`, 왼쪽 끝) / "취소" / "저장"(`default`) 셋을 둔다 |
 | `Input`, `Label` | 높이 29px | 라벨은 입력창 위. 오류는 `aria-invalid` |
 | `Select`, `ChoiceSelect` (고유) | size: `default`, `sm` | 화면에서는 `ChoiceSelect`에 `options`를 넘겨 쓴다 |
 | `Tabs` | `TabsList` variant: `default`, `line` | 파일 탭과 하단 패널은 `line` |
@@ -137,24 +137,23 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 
 폼의 배치: 라벨과 입력창 사이 `gap-3`, 필드 사이 `gap-6`. 동작 버튼은 아래 오른쪽 정렬에 `gap-2`, 취소가 왼쪽이고 확인이 오른쪽이다.
 
-결과를 알리는 방식은 셋이다. 방금 한 동작의 결과와 저장 상태는 상태바 문구(`role="status"`), 사용자가 조치해야 하는 문제는 화면에 머무는 알림(`role="alert"`, 다시 시도 버튼 포함), 되돌릴 수 없는 일의 확인은 `AlertDialog`다.
+결과를 알리는 방식은 셋이다. 방금 한 동작의 결과와 저장 상태는 상태바 문구(`role="status"`), 사용자가 조치해야 하는 문제는 화면에 머무는 알림(`role="alert"`, 다시 시도 버튼 포함), 되돌릴 수 없는 일의 확인은 `AlertDialog`다. 화면에 머무는 알림은 그 일을 하던 대화상자가 열려 있으면 대화상자 안의 `Alert`로, 아니면 `NoticeArea`(고유. 상태바 바로 위에 자리를 차지하는 `Alert` 묶음, 최대 높이 `max-h-48`, 겹쳐 띄우지 않음)에 둔다.
 
-### 4.2 추가 후보
+### 4.2 추가할 것과 추가 후보
 
-아직 설치하지 않았다. 명령은 `pnpm exec shadcn add <이름>`이다. 이름은 공식 목록(ui.shadcn.com/docs/components)에서 확인했다. 모두 `radix-ui` 안에서 해결되어 새 패키지가 들어오지 않을 것으로 보이지만(미확인), 추가한 뒤 `package.json`을 확인한다.
+아직 설치하지 않았다. 명령은 `pnpm exec shadcn add <이름>`이다. 이름은 공식 목록(ui.shadcn.com/docs/components)에서 확인했다. 추가한 뒤 `package.json`에 새 패키지가 들어왔는지 확인한다. "(1단계)"로 표시한 여섯은 1단계 화면 작업에서 추가하며 쓰는 곳과 자세한 클래스는 [1단계 화면 명세](team/ui-project-storage.md) 3.1에 있다.
 
-| 이름 | 용도 |
-|---|---|
-| `alert` | 화면에 머무는 안내 띠. 일반 편집 차단 안내, 저장 실패, 열기 경고 |
-| `empty` | 빈 상태. 열린 책이 없는 시작 화면, 최근 프로젝트 없음 |
-| `progress` | 진행률을 아는 작업. EPUB 열기, 저장 |
-| `spinner` | 진행률을 모르는 짧은 대기 |
-| `skeleton` | 목록이 뜨기 전 자리 표시 |
-| `item` | 아이콘·제목·설명·동작이 한 줄인 목록 행. 최근 프로젝트 |
-| `field` | 라벨·입력창·도움말·오류 문구 묶음 |
-| `badge` | 짧은 상태 표시("읽기 전용", 개수) |
-| `context-menu`, `dropdown-menu` | 우클릭 메뉴, 버튼에서 여는 메뉴. 지금은 직접 만든 것을 쓴다(8절) |
-| `separator`, `scroll-area`, `kbd` | 구분선, 대화상자 안의 긴 목록, 단축키 표시 |
+| 이름 | 용도 | 추가한 뒤 고칠 것 |
+|---|---|---|
+| `alert` (1단계) | 화면에 머무는 안내 띠 | variant를 `default`, `info`, `warning`, `destructive`로(3.2의 형태). 본문 글자는 `text-foreground` |
+| `empty` (1단계) | 빈 상태. 시작 화면, 열린 파일 없음, 최근 프로젝트 없음 | |
+| `progress` (1단계) | 진행률을 아는 작업. EPUB 열기 | `rounded-full`을 `rounded-md`로 |
+| `spinner` (1단계) | 진행률을 모르는 짧은 대기 | 아이콘을 `ArrowPathIcon`으로, `data-slot` 추가 |
+| `item` (1단계) | 아이콘·제목·설명이 한 줄인 목록 행. 최근 프로젝트 | 제목은 `text-base` |
+| `field` (1단계) | 라벨·입력창·도움말·오류 문구 묶음 | |
+| `skeleton`, `badge` | 목록이 뜨기 전 자리 표시, 짧은 상태 표시 | 후보 |
+| `context-menu`, `dropdown-menu` | 우클릭 메뉴, 버튼에서 여는 메뉴. 지금은 직접 만든 것을 쓴다(8절) | 후보 |
+| `separator`, `scroll-area`, `kbd` | 구분선, 긴 목록, 단축키 표시. `separator`는 `item`·`field`와 함께 들어온다 | 후보 |
 
 - 토스트(잠깐 떴다 사라지는 알림)는 넣지 않는다. 지금은 상태바 문구가 그 역할을 한다. 필요해지면 새 패키지가 들어오는지부터 확인한다.
 - `components.json`에 `iconLibrary`가 없어 shadcn이 lucide 아이콘으로 코드를 만든다. 추가한 뒤 아이콘을 Heroicons로 바꾸고 `lucide-react`는 넣지 않는다.
@@ -189,20 +188,15 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 | 내보내기 | `ArrowDownTrayIcon` | 검색 | `MagnifyingGlassIcon` |
 | 가져오기 | `ArrowUpTrayIcon` | 설정 | `Cog6ToothIcon` |
 | 접기·펼치기 | `ChevronDownIcon`, `ChevronUpIcon` | 미리보기 | `ViewColumnsIcon` |
+| 새 책 만들기 | `FolderPlusIcon` | 프로젝트 열기 | `FolderOpenIcon` |
+| EPUB 열기, `.epub` 파일 | `DocumentArrowUpIcon` | 최근 프로젝트 | `ClockIcon` |
+| 코드 편집 전용, 일반 편집 차단 | `LockClosedIcon` | 앱이 편집하지 않는 파일 | `DocumentIcon` |
+| 안내 | `InformationCircleIcon` | 주의, 파일·폴더 없음 | `ExclamationTriangleIcon` |
+| 오류 | `ExclamationCircleIcon` | 진행 중(`Spinner` 안에서만) | `ArrowPathIcon` |
 
-**다음 화면용 후보** (설치된 패키지의 `24/outline`에서 이름을 확인했다. 화면 명세에서 고른다)
+"저장"에는 아이콘을 쓰지 않고 글자만 쓴다(9절). 표의 마지막 다섯 줄은 1단계 화면 명세에서 정했다.
 
-| 용도 | 후보 |
-|---|---|
-| 프로젝트 열기 / 새 프로젝트 | `FolderOpenIcon` / `FolderPlusIcon` |
-| 최근 프로젝트 | `ClockIcon` (각 항목은 `BookOpenIcon`) |
-| 저장 | 디스크 모양 아이콘이 없다. `ArrowDownTrayIcon`은 내보내기라 쓰지 않는다. `FolderArrowDownIcon`, `DocumentCheckIcon` 또는 글자만 (9절) |
-| EPUB 열기 | `BookOpenIcon`, `DocumentArrowUpIcon` |
-| 폴더에서 보기 | `ArrowTopRightOnSquareIcon` |
-| 진행 중, 다시 시도 | `ArrowPathIcon` |
-| 완료 / 안내 / 주의 / 오류 | `CheckCircleIcon` / `InformationCircleIcon` / `ExclamationTriangleIcon` / `ExclamationCircleIcon` |
-| 편집 차단, 코드 편집 전용 | `LockClosedIcon`, `NoSymbolIcon` |
-| 더 보기 메뉴 / 도움말 | `EllipsisHorizontalIcon` / `QuestionMarkCircleIcon` |
+**아직 쓰이지 않은 후보** (설치된 패키지의 `24/outline`에서 이름을 확인했다): 완료 `CheckCircleIcon`, 폴더에서 보기 `ArrowTopRightOnSquareIcon`, 더 보기 메뉴 `EllipsisHorizontalIcon`, 도움말 `QuestionMarkCircleIcon`.
 
 ## 6. Do / Don't
 
@@ -219,7 +213,7 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 - 민트색을 장식으로 쓰지 않는다. `accent`를 포인트 색으로 쓰지 않는다.
 - `24/outline`과 `20/solid`를 한 자리에 섞지 않는다.
 - 대화상자 안에 대화상자를 겹치지 않는다. 확인용 `AlertDialog`만 예외다.
-- 11px보다 작은 글자를 본문이나 안내에 쓰지 않는다(`text-xs`는 툴팁과 단축키에만).
+- 11px보다 작은 글자를 쓰지 않는다. 새 화면에 `text-xs`를 쓰지 않는다(3.3).
 
 ## 7. 기술 매핑
 
@@ -238,17 +232,18 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 2. 파일 탭의 키보드 포커스가 배경 변화(1.31:1)로만 보인다. `style.css`의 `.file-tab [data-slot="tabs-trigger"]`에서 `outline: none`을 지운다(AC-01-51).
 3. 3.2의 상태 색 토큰을 `ui.css`에 넣는다.
 4. 앱이 뜨기 전 화면(불러오는 중, 시작 실패)에 스타일이 없다. 시작 화면과 함께 디자인한다.
+5. 삭제 확인 버튼의 색이 섞여 있다. 영구 삭제·비우기·덮어쓰기·버리기는 `destructive`, 휴지통으로 옮기는 것은 `default`로 맞춘다.
 
 **보류.**
 
-5. 입력창 테두리 대비 1.86~2.12:1(기준 3:1). `--input`만 밝게 하는 방법이 있다(제안: `#6b7888`, 3.05~3.81:1). 화면 인상이 바뀌므로 TASK-15에서 다시 본다.
+6. 입력창 테두리 대비 1.86~2.12:1(기준 3:1). `--input`만 밝게 하는 방법이 있다(제안: `#6b7888`, 3.05~3.81:1). 화면 인상이 바뀌므로 TASK-15에서 다시 본다.
 
 **1단계 개발 뒤의 정리 Task(TASK-15)에서.**
 
-6. `style.css` 990줄이 토큰을 거치지 않는 직접 작성 스타일이다(hex 약 70가지). Tailwind 토큰으로 옮기고, 파일 이름을 바꾸고, 원고 표시 규칙(7절의 `.tiptap`, `.preview-pane article`)을 따로 뗀다. 그때까지 새 화면에서 따라 쓰지 않는다.
-7. 직접 만든 메뉴(`.page-context-menu`), 알림 띠(`.storage-error`), 개수 표시(`.count`)는 shadcn의 `context-menu`·`dropdown-menu`, `alert`, `badge`로 바꾼다. `ghost`에 `.primary.small`을 덧씌운 내보내기 버튼은 `<Button size="sm">`으로 바꾼다.
-8. 삭제 확인 버튼의 색이 섞여 있다. 영구 삭제·비우기·덮어쓰기는 `destructive`, 휴지통으로 옮기는 것은 `default`로 맞춘다.
+7. `style.css` 990줄이 토큰을 거치지 않는 직접 작성 스타일이다(hex 약 70가지). Tailwind 토큰으로 옮기고, 파일 이름을 바꾸고, 원고 표시 규칙(7절의 `.tiptap`, `.preview-pane article`)을 따로 뗀다. 그때까지 새 화면에서 따라 쓰지 않는다.
+8. 직접 만든 메뉴(`.page-context-menu`), 개수 표시(`.count`)는 shadcn의 `context-menu`·`dropdown-menu`, `badge`로 바꾼다. `ghost`에 `.primary.small`을 덧씌운 내보내기 버튼은 `<Button size="sm">`으로 바꾼다. (알림 띠 `.storage-error`는 1단계에서 `NoticeArea`로 바뀐다.)
 9. 아이콘 대신 글자(`▾`, `●`, `＋`, `−`, `ⓘ`, `✓`)를 쓰는 곳과 메뉴 안 아이콘만 16px인 곳을 5절 규칙에 맞춘다.
+10. 기존 툴팁과 메뉴의 단축키 글(`text-xs`, 9.75px)을 11px 이상으로 키운다(3.3).
 
 ## 9. 미결 사항
 
@@ -257,8 +252,9 @@ shadcn 컴포넌트는 `src/renderer/src/components/ui/`, 프로젝트 고유 �
 | 항목 | 결과 |
 |---|---|
 | 3.2의 상태 색 값 | 확정. 문서 값대로 쓰고 실제 화면에서 보고 조정한다 |
-| 기준 글자 크기 | 확정. 13px 유지. 11px보다 작은 글자를 본문이나 안내에 쓰지 않는다(6절) |
+| 기준 글자 크기 | 확정. 13px 유지. 11px보다 작은 글자를 쓰지 않는다. 새 화면부터 적용하고 기존 9.75px 글은 TASK-15(3.3) |
 | 대비 수정 시기 | 확정. `destructive` 버튼 글자와 파일 탭 포커스는 TASK-01, 입력창 테두리는 보류(8절) |
+| 미저장 질문의 버튼 수, 삭제 확인 버튼의 색 | 확정. 버튼 셋 예외(4.1), 색 맞추기는 TASK-01(8절) |
 | "저장"의 아이콘 | 확정. 아이콘 없이 글자만 쓴다 |
 | 한글 글꼴 | 확정. 지정하지 않는다 |
 | `style.css` 이름 변경과 원고 표시 규칙 분리 | 확정. 지금 하지 않고 TASK-15에서 함께 한다 |
