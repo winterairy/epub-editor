@@ -9,9 +9,9 @@ import { formatHtml } from "./lib/format-html";
 import type { Command } from "../../shared/commands";
 import {
   ArrowDownTrayIcon, Bars3BottomLeftIcon, BoldIcon, BookOpenIcon,
-  ChevronDownIcon, ChevronUpIcon, CodeBracketIcon, Cog6ToothIcon,
-  DocumentTextIcon, FolderIcon, ItalicIcon, ListBulletIcon, MagnifyingGlassIcon,
-  MinusIcon, NumberedListIcon, PhotoIcon, Squares2X2Icon, StrikethroughIcon,
+  ChevronDownIcon, ChevronUpIcon, CodeBracketIcon,
+  DocumentTextIcon, ItalicIcon, ListBulletIcon,
+  MinusIcon, NumberedListIcon, PhotoIcon, StrikethroughIcon,
   UnderlineIcon, ViewColumnsIcon, XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "./components/ui/button";
@@ -20,8 +20,11 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 import { IconButton } from "./components/IconButton";
-import { StudioMenubar } from "./components/StudioMenubar";
 import { ResourceExplorer } from "./components/ResourceExplorer";
+import { TitleBar } from "./components/workbench/TitleBar";
+import { ActivityBar, type Activity } from "./components/workbench/ActivityBar";
+import { StatusBar } from "./components/workbench/StatusBar";
+import { WelcomeScreen } from "./components/workbench/WelcomeScreen";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
 import { plainText } from "./lib/plain-text";
 import { diffText, changedDocs as listChangedDocs } from "./lib/diff-docs";
@@ -30,7 +33,6 @@ import type { Workspace } from "./lib/workspace-storage";
 import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
 
 type Panel = "changes" | "validation" | "history";
-type Activity = "explorer" | "search" | "media" | "templates";
 const readFormatState = (editor: Editor) => ({
   bold: editor.isActive("bold"),
   italic: editor.isActive("italic"),
@@ -386,6 +388,13 @@ export function App({ recovered }: { recovered?: Workspace }) {
     }))) return;
     setNotice(id ? "휴지통 항목을 영구 삭제했습니다." : "휴지통을 비웠습니다.");
   }
+  function selectActivity(id: Activity) {
+    if (activity === id) setSidebar((value) => !value);
+    else {
+      setActivity(id);
+      setSidebar(true);
+    }
+  }
   function showPanel(next: Panel) {
     setPanelOpen((current) => panel !== next || !current);
     setPanel(next);
@@ -501,50 +510,9 @@ export function App({ recovered }: { recovered?: Workspace }) {
           event.currentTarget.value = "";
           void importImages(files);
         }} />
-      <header className="titlebar">
-        <span className="brand">
-          <BookOpenIcon className="size-5" aria-hidden="true" /> <b>EPUB STUDIO</b>
-        </span>
-        {!window.desktop && <StudioMenubar onCommand={command} />}
-        <span className="book-title">{book.title} — 작업실</span>
-        <span className="prototype-badge">UI PROTOTYPE</span>
-      </header>
+      <TitleBar bookTitle={book.title} showMenu={!window.desktop} onCommand={command} />
       <div className="workbench">
-        <nav className="activitybar" aria-label="활동 바">
-          {(
-            [
-              ["explorer", FolderIcon, "책 탐색기"],
-              ["search", MagnifyingGlassIcon, "전체 검색"],
-              ["media", PhotoIcon, "미디어"],
-              ["templates", Squares2X2Icon, "템플릿"],
-            ] as const
-          ).map(([id, Icon, label]) => (
-            <IconButton
-              key={id}
-              className={activity === id && sidebar ? "active" : ""}
-              label={label}
-              side="right"
-              aria-pressed={activity === id && sidebar}
-              onClick={() => {
-                if (activity === id) setSidebar((value) => !value);
-                else {
-                  setActivity(id);
-                  setSidebar(true);
-                }
-              }}
-            >
-              <Icon className="size-6" aria-hidden="true" />
-            </IconButton>
-          ))}
-          <IconButton
-            className="settings-button"
-            label="책 설정"
-            side="right"
-            onClick={() => command("settings")}
-          >
-            <Cog6ToothIcon className="size-6" aria-hidden="true" />
-          </IconButton>
-        </nav>
+        <ActivityBar activity={activity} sidebarOpen={sidebar} onSelect={selectActivity} onSettings={() => command("settings")} />
         {sidebar && (
           <>
             <aside className="sidebar" style={{ width: sidebarWidth }}>
@@ -791,14 +759,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
               </div>
             </TabsContent>
           ) : (
-            <div className="welcome">
-              <BookOpenIcon className="empty-icon size-10" aria-hidden="true" />
-              <h1>당신의 이야기를 책으로</h1>
-              <p>새 책을 시작하거나 탐색기에서 장을 선택하세요.</p>
-              <Button variant="ghost" onClick={() => command("new")}>새 책 만들기</Button>
-              <Button variant="ghost" onClick={() => command("open")}>최근 프로젝트</Button>
-              <Button variant="ghost" onClick={() => command("import")}>DOCX 가져오기</Button>
-            </div>
+            <WelcomeScreen onCommand={command} />
           )}
           <Tabs asChild value={panel} onValueChange={(value) => {
             setPanel(value as Panel);
@@ -981,23 +942,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
           </Tabs>
         </Tabs>
       </div>
-      <footer className="statusbar">
-        <span role="status">
-          {dirty ? "● 저장하지 않은 변경 · 데모" : "✓ 샘플 상태"} · {notice}
-        </span>
-        <div>
-          <span role="status" aria-label="로컬 보관 상태">{storageError ? "로컬 보관 실패" : isSaving || storageBusy ? "로컬 보관 중…" : "로컬 보관 완료"}</span>
-          <span>
-            {active?.kind === "html"
-              ? `${plainText(active.text).length}자`
-              : active?.kind === "css" ? "CSS" : active?.kind === "image" ? "이미지" : active ? `${active.text.length}자` : ""}
-          </span>
-          <span>
-            {active?.kind === "image" ? "이미지 보기" : active && (active.kind !== "html" || mode === "code")
-              ? "코드 편집" : "일반 편집"}
-          </span>
-        </div>
-      </footer>
+      <StatusBar dirty={dirty} notice={notice} storageFailed={Boolean(storageError)} storageSaving={isSaving || storageBusy} active={active} mode={mode} />
       <StudioDialogs
         kind={dialog}
         draft={{ title: titleDraft, author: authorDraft, language: languageDraft, template }}
