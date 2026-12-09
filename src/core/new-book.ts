@@ -112,6 +112,11 @@ export function newBookFiles({ title, identifier, modified, createdBy }: {
   };
 }
 
+/** 새 책 폴더의 이름. folderName을 주지 않으면 제목에서 만든다. */
+export function newBookFolderName(title: string, folderName?: string): string {
+  return folderName?.trim() ? folderName : folderNameFromTitle(title.trim() || NEW_BOOK.defaultTitle);
+}
+
 /**
  * 새 책을 만든다(project:create의 core 부분). 제목이 비면 "새로운 책". folderName을 주지 않으면 제목에서 만든다.
  * 같은 이름의 폴더가 있으면 아무것도 만들지 않고 FOLDER_EXISTS(path에 그 이름만, 4.2).
@@ -124,7 +129,7 @@ export async function createProject(location: LocationPort, request: {
   identifier?: string;
 }): Promise<Result<OpenedProject>> {
   const title = request.title.trim() || NEW_BOOK.defaultTitle;
-  const folderName = request.folderName?.trim() ? request.folderName : folderNameFromTitle(title);
+  const folderName = newBookFolderName(request.title, request.folderName);
   const problem = checkComponent(folderName);
   if (problem) return fail(problem.code, { path: folderName, detail: problem.detail });
   const files = newBookFiles({
