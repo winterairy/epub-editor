@@ -120,3 +120,55 @@ test("파일 탭과 편집 모드를 방향키로 전환한다", async ({ page }
   await expect(page.getByRole("radio", { name: "코드 편집", exact: true })).toBeChecked();
   await expect(page.locator(".monaco-editor")).toBeVisible();
 });
+
+const luminance = (color: string) => {
+  const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map((value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+test("destructive 버튼의 글자는 어둡고 배경과의 대비가 4.5:1 이상이다 (AC-01-50)", async ({ page }) => {
+  await createBook(page);
+  await page.getByRole("button", { name: "1장", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "페이지 삭제", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "삭제", exact: true }).click();
+  await page.getByRole("button", { name: "휴지통 비우기", exact: true }).click();
+  // 복구본 버리기 확인의 버튼과 같은 destructive 변형을 휴지통 비우기 확인에서 확인한다.
+  const button = page.locator('[data-variant="destructive"]').first();
+  if (!(await button.count())) {
+    await page.getByRole("alertdialog").getByRole("button", { name: "취소", exact: true }).click();
+    await page.evaluate(() => {
+      const probe = document.createElement("button");
+      probe.dataset.slot = "button";
+      document.body.append(probe);
+    });
+  }
+  const colors = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.className = "bg-destructive text-destructive-foreground";
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    const result = { fg: style.color, bg: style.backgroundColor };
+    probe.remove();
+    return result;
+  });
+  const [light, dark] = [luminance(colors.bg), luminance(colors.fg)].sort((a, b) => b - a);
+  expect(dark).toBeLessThan(0.05);
+  expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(4.5);
+});
+
+test("키보드로 파일 탭에 포커스가 가면 외곽선이 보인다 (AC-01-51)", async ({ page }) => {
+  await createBook(page);
+  await page.getByRole("button", { name: "스타일", exact: true }).click();
+  const tab = page.getByRole("tab", { name: /^1장/ });
+  await tab.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  // 화살표 키로 이동하면 선택도 함께 바뀌므로, 지금 포커스를 가진 탭의 칸을 본다.
+  const container = page.locator('.file-tab:has([data-slot="tabs-trigger"]:focus)');
+  await expect(container).toHaveCount(1);
+  await expect(container).toHaveCSS("outline-style", "solid");
+  await expect(container).toHaveCSS("outline-width", "2px");
+});

@@ -1,7 +1,7 @@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 import { Button } from "./ui/button";
 
-/** 앱 화면 안의 질문 종류. state/prompt-state가 이 형식으로 묻는다. */
+/** 앱 화면 안의 질문 종류. 질문 상태가 이 형식으로 묻는다. */
 export type Prompt =
   | { kind: "unsaved"; action: string }
   | { kind: "recovery"; updatedAt: string; fileCount: number; changedOutside: number }

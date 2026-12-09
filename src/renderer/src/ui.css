@@ -46,6 +46,15 @@
   --accent: #35434a;
   --accent-foreground: #edf6f2;
   --destructive: #e78490;
+  /* destructive 버튼의 글자. 배경과 대비 6.8:1(AC-01-50, 디자인 승인 2026-12-08). */
+  --destructive-foreground: #2b1014;
+  /* 상태 색(design-system.md 3.2). 글자·아이콘·테두리용과 옅은 배경을 한 쌍씩. */
+  --success: #8fce9a;
+  --success-subtle: #1f3a2c;
+  --warning: #e2b866;
+  --warning-subtle: #3d321c;
+  --info: #86b7e6;
+  --info-subtle: #1e3347;
   --border: #46515e;
   --input: #46515e;
   --ring: #78b5a0;
@@ -68,6 +77,13 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
