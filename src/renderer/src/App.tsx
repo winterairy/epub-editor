@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -22,7 +23,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 import { IconButton } from "./components/IconButton";
 import { ResourceExplorer } from "./components/ResourceExplorer";
 import { TitleBar } from "./components/workbench/TitleBar";
-import { ActivityBar, type Activity } from "./components/workbench/ActivityBar";
 import { StatusBar } from "./components/workbench/StatusBar";
 import { WelcomeScreen } from "./components/workbench/WelcomeScreen";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
@@ -31,8 +31,11 @@ import { diffText, changedDocs as listChangedDocs } from "./lib/diff-docs";
 import { useWorkspace } from "./lib/useWorkspace";
 import type { Workspace } from "./lib/workspace-storage";
 import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
+import { Resizer } from "./components/workbench/Resizer";
+import { ConnectedActivityBar } from "./connect/ConnectedActivityBar";
+import { ConnectedSidebar } from "./connect/ConnectedSidebar";
+import { PANEL_HEIGHT, useWorkbench, type Panel } from "./state/workbench-state";
 
-type Panel = "changes" | "validation" | "history";
 const readFormatState = (editor: Editor) => ({
   bold: editor.isActive("bold"),
   italic: editor.isActive("italic"),
@@ -99,14 +102,6 @@ const labels = {
   validation: "검증 결과",
   history: "내보내기 기록",
 };
-function readSize(key: string, fallback: number): number {
-  try {
-    const n = Number(localStorage.getItem(key));
-    return n > 0 && Number.isFinite(n) ? n : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 export function App({ recovered }: { recovered?: Workspace }) {
   const { workspace, setDocs, setBook, setOrder, setStructureDirty, commit,
@@ -119,20 +114,18 @@ export function App({ recovered }: { recovered?: Workspace }) {
   const [activeId, setActiveId] = useState(recovered ? recovered.docs[0]?.id ?? "" : "chapter1");
   const [tabs, setTabs] = useState(recovered ? recovered.docs.slice(0, 1).map((doc) => doc.id) : ["chapter1", "style"]);
   const [mode, setMode] = useState<"rich" | "code">("rich");
-  const [activity, setActivity] = useState<Activity>("explorer");
-  const [sidebar, setSidebar] = useState(true);
-  const [preview, setPreview] = useState(false);
-  const [panel, setPanel] = useState<Panel>("changes");
-  const [panelOpen, setPanelOpen] = useState(false);
+  // 배치 상태. 하단 패널과 미리보기 값은 조각 4·6에서 연결 컴포넌트로 옮긴다.
+  const preview = useWorkbench((s) => s.previewOpen);
+  const panel = useWorkbench((s) => s.panel);
+  const panelOpen = useWorkbench((s) => s.panelOpen);
+  const panelHeight = useWorkbench((s) => s.panelHeight);
+  const { showActivity, toggleSidebar, togglePreview, openPanel, showPanel, setPanelOpen, togglePanel, setPanelHeight } =
+    useWorkbench(useShallow((s) => ({ showActivity: s.showActivity, toggleSidebar: s.toggleSidebar,
+      togglePreview: s.togglePreview, openPanel: s.openPanel, showPanel: s.showPanel, setPanelOpen: s.setPanelOpen,
+      togglePanel: s.togglePanel, setPanelHeight: s.setPanelHeight })));
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
-  const maxPanelHeight = Math.max(120, Math.min(420, viewportHeight - 280));
-  const [panelHeight, setPanelHeight] = useState(() =>
-    Math.min(400, Math.max(120, readSize("panel-height", 220))),
-  );
+  const maxPanelHeight = Math.max(PANEL_HEIGHT.min, Math.min(420, viewportHeight - 280));
   const visiblePanelHeight = Math.min(maxPanelHeight, panelHeight);
-  const [sidebarWidth, setSidebarWidth] = useState(() =>
-    Math.min(360, Math.max(180, readSize("sidebar-width", 240))),
-  );
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [authorDraft, setAuthorDraft] = useState("");
@@ -223,14 +216,6 @@ export function App({ recovered }: { recovered?: Workspace }) {
       codeEditor.current = null;
     };
   }, [activeId, mode]);
-  useEffect(() => {
-    try {
-      localStorage.setItem("panel-height", String(panelHeight));
-      localStorage.setItem("sidebar-width", String(sidebarWidth));
-    } catch {
-      /* Layout remains available in memory. */
-    }
-  }, [panelHeight, sidebarWidth]);
   useEffect(() => {
     const listener = () => setViewportHeight(window.innerHeight);
     window.addEventListener("resize", listener);
@@ -388,17 +373,6 @@ export function App({ recovered }: { recovered?: Workspace }) {
     }))) return;
     setNotice(id ? "휴지통 항목을 영구 삭제했습니다." : "휴지통을 비웠습니다.");
   }
-  function selectActivity(id: Activity) {
-    if (activity === id) setSidebar((value) => !value);
-    else {
-      setActivity(id);
-      setSidebar(true);
-    }
-  }
-  function showPanel(next: Panel) {
-    setPanelOpen((current) => panel !== next || !current);
-    setPanel(next);
-  }
   function command(command: Command) {
     if (
       command === "new" ||
@@ -417,13 +391,11 @@ export function App({ recovered }: { recovered?: Workspace }) {
       setDocs((current) => current.map((doc) => ({ ...doc, saved: doc.text })));
       setStructureDirty(false);
       setNotice("저장 동작 데모 · PC에는 파일을 쓰지 않았습니다.");
-    } else if (command === "sidebar") setSidebar((value) => !value);
-    else if (command === "panel") setPanelOpen((value) => !value);
-    else if (command === "preview") setPreview((value) => !value);
-    else if (command === "search" || command === "templates") {
-      setActivity(command);
-      setSidebar(true);
-    } else if (command === "code" || command === "rich") {
+    } else if (command === "sidebar") toggleSidebar();
+    else if (command === "panel") togglePanel();
+    else if (command === "preview") togglePreview();
+    else if (command === "search" || command === "templates") showActivity(command);
+    else if (command === "code" || command === "rich") {
       if (active && active.kind !== "html" && command === "rich") {
         setNotice("일반 편집은 책 페이지에서 사용할 수 있습니다.");
         return;
@@ -435,36 +407,10 @@ export function App({ recovered }: { recovered?: Workspace }) {
       setMode(command);
     } else if (command === "validate") {
       setValidation(true);
-      setPanel("validation");
-      setPanelOpen(true);
-    } else if (command === "changes") {
-      setPanel("changes");
-      setPanelOpen(true);
-    }
+      openPanel("validation");
+    } else if (command === "changes") openPanel("changes");
   }
   commandRef.current = command;
-  function resize(event: React.PointerEvent, target: "sidebar" | "panel") {
-    const element = event.currentTarget as HTMLElement;
-    element.setPointerCapture(event.pointerId);
-    const start = target === "sidebar" ? event.clientX : event.clientY;
-    const initial = target === "sidebar" ? sidebarWidth : visiblePanelHeight;
-    const move = (next: PointerEvent) => {
-      const size =
-        initial +
-        (target === "sidebar" ? next.clientX - start : start - next.clientY);
-      if (target === "sidebar")
-        setSidebarWidth(Math.min(360, Math.max(180, size)));
-      else setPanelHeight(Math.min(maxPanelHeight, Math.max(120, size)));
-    };
-    const stop = () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerup", stop);
-      element.removeEventListener("pointercancel", stop);
-    };
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerup", stop);
-    element.addEventListener("pointercancel", stop);
-  }
   async function newBook() {
     importGeneration.current++;
     const title = titleDraft.trim() || "새로운 책";
@@ -493,8 +439,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
     setNotice(
       `${format} 내보내기 흐름을 확인했습니다. 실제 파일은 생성하지 않았습니다.`,
     );
-    setPanel("history");
-    setPanelOpen(true);
+    openPanel("history");
     setDialog(null);
   }
   return (
@@ -512,28 +457,10 @@ export function App({ recovered }: { recovered?: Workspace }) {
         }} />
       <TitleBar bookTitle={book.title} showMenu={!window.desktop} onCommand={command} />
       <div className="workbench">
-        <ActivityBar activity={activity} sidebarOpen={sidebar} onSelect={selectActivity} onSettings={() => command("settings")} />
-        {sidebar && (
-          <>
-            <aside className="sidebar" style={{ width: sidebarWidth }}>
-              <div className="sidebar-heading">
-                <span>
-                  {
-                    {
-                      explorer: "책 탐색기",
-                      search: "전체 검색",
-                      media: "미디어",
-                      templates: "템플릿",
-                    }[activity]
-                  }
-                </span>
-                <IconButton
-                  label="사이드바 접기"
-                  onClick={() => setSidebar(false)}
-                >
-                  <XMarkIcon aria-hidden="true" />
-                </IconButton>
-              </div>
+        <ConnectedActivityBar onSettings={() => command("settings")} />
+        <ConnectedSidebar>
+          {(activity) => (
+            <>
               {activity === "explorer" && (
                 <>
                   <ResourceExplorer title={book.title} bookId={bookId} docs={docs} trash={trash} activeId={activeId}
@@ -614,34 +541,9 @@ export function App({ recovered }: { recovered?: Workspace }) {
                   ))}
                 </div>
               )}
-            </aside>
-            <div
-              className="sidebar-resizer"
-              role="separator"
-              aria-label="사이드바 너비"
-              aria-orientation="vertical"
-              aria-valuenow={sidebarWidth}
-              aria-valuemin={180}
-              aria-valuemax={360}
-              tabIndex={0}
-              onPointerDown={(event) => resize(event, "sidebar")}
-              onKeyDown={(event) => {
-                if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
-                  event.preventDefault();
-                  setSidebarWidth((value) =>
-                    Math.min(
-                      360,
-                      Math.max(
-                        180,
-                        value + (event.key === "ArrowRight" ? 20 : -20),
-                      ),
-                    ),
-                  );
-                }
-              }}
-            />
-          </>
-        )}
+            </>
+          )}
+        </ConnectedSidebar>
         <Tabs value={activeId} onValueChange={setActiveId} className="main-column">
           <TabsList className="file-tabs" aria-label="파일 탭" variant="line">
             {tabs.map((id) => {
@@ -762,36 +664,18 @@ export function App({ recovered }: { recovered?: Workspace }) {
             <WelcomeScreen onCommand={command} />
           )}
           <Tabs asChild value={panel} onValueChange={(value) => {
-            setPanel(value as Panel);
-            setPanelOpen(true);
+            openPanel(value as Panel);
           }}>
           <section className="bottom-panel" aria-label="하단 패널">
             {panelOpen && (
-              <div
+              <Resizer
                 className="panel-resizer"
-                role="separator"
-                aria-label="하단 패널 높이"
-                aria-orientation="horizontal"
-                aria-valuenow={visiblePanelHeight}
-                aria-valuemin={120}
-                aria-valuemax={maxPanelHeight}
-                tabIndex={0}
-                onPointerDown={(event) => resize(event, "panel")}
-                onKeyDown={(event) => {
-                  if (["ArrowUp", "ArrowDown"].includes(event.key)) {
-                    event.preventDefault();
-                    setPanelHeight((value) =>
-                      Math.min(
-                        maxPanelHeight,
-                        Math.max(
-                          120,
-                          Math.min(value, maxPanelHeight) +
-                            (event.key === "ArrowUp" ? 20 : -20),
-                        ),
-                      ),
-                    );
-                  }
-                }}
+                label="하단 패널 높이"
+                orientation="horizontal"
+                value={visiblePanelHeight}
+                min={PANEL_HEIGHT.min}
+                max={maxPanelHeight}
+                onResize={(height) => setPanelHeight(height, maxPanelHeight)}
               />
             )}
             <div className="panel-tabs">
@@ -804,8 +688,8 @@ export function App({ recovered }: { recovered?: Workspace }) {
                   className={panel === id && panelOpen ? "selected" : ""}
                   onPointerDown={() => { panelClickWasOpen.current = panel === id && panelOpen; }}
                   onClick={() => {
-                    setPanel(id);
-                    setPanelOpen(!panelClickWasOpen.current);
+                    if (panelClickWasOpen.current) setPanelOpen(false);
+                    else openPanel(id);
                     panelClickWasOpen.current = false;
                   }}
                   onKeyDown={(event) => {
@@ -825,7 +709,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
               <IconButton
                 className="panel-toggle"
                 label={panelOpen ? "하단 패널 접기" : "하단 패널 펼치기"}
-                onClick={() => setPanelOpen((value) => !value)}
+                onClick={togglePanel}
               >
                 {panelOpen ? <ChevronDownIcon aria-hidden="true" /> : <ChevronUpIcon aria-hidden="true" />}
               </IconButton>
@@ -960,8 +844,7 @@ export function App({ recovered }: { recovered?: Workspace }) {
         onExport={demoExport}
         onReviewChanges={() => {
           setDialog(null);
-          setPanel("changes");
-          setPanelOpen(true);
+          openPanel("changes");
         }}
         onClose={() => setDialog(null)}
         onCreate={newBook}
