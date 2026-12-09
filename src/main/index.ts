@@ -1,15 +1,28 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   Menu,
   ipcMain,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from "electron";
-import { join } from "node:path";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
 import type { Command } from "../shared/commands";
-import { createWorkspaceStore } from "./workspace-store";
-function createWindow(): void {
+import { createBackend, type Backend } from "../core/backend";
+import { channelInputs, eventChannels, fail, type Channel } from "../shared/ipc";
+import { MAX_IMAGE_BYTES } from "../shared/limits";
+import { channelMethods } from "../shared/store-api";
+import { createNodeFs, createNodeLocation } from "./node-fs";
+
+// 프로토타입의 보관 파일(<userData>/local-workspace/workspace-v1.json)은 읽지도 쓰지도 지우지도 않는다(design.md 9절, AC-01-42).
+
+let mainWindow: BrowserWindow | null = null;
+/** 사용자가 닫기를 허락했거나 미저장 변경이 없어 바로 닫는 중인지. */
+let allowClose = false;
+
+function createWindow(backend: Backend): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -24,14 +37,31 @@ function createWindow(): void {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
-  const item = (
-    label: string,
-    command: Command,
-    accelerator?: string,
-  ): MenuItemConstructorOptions => ({
+  // 4.4: 미저장 변경이 있으면 닫기를 막고 renderer에 묻게 한다.
+  window.on("close", (event) => {
+    if (allowClose || !backend.dirty) return;
+    event.preventDefault();
+    window.webContents.send(eventChannels.closeRequested);
+  });
+  // renderer가 응답하지 않으면 네이티브 메시지 상자로 묻는다(복구본은 남아 있음).
+  window.on("unresponsive", () => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      buttons: ["기다리기", "저장하지 않고 닫기"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "EPUB Studio가 응답하지 않습니다.",
+      detail: "저장하지 않고 닫아도 마지막 편집은 복구본으로 남아 있어 다음에 책을 열 때 복구할 수 있습니다.",
+    });
+    if (choice === 1) {
+      allowClose = true;
+      window.destroy();
+    }
+  });
+  const item = (label: string, command: Command, accelerator?: string): MenuItemConstructorOptions => ({
     label,
     accelerator,
-    click: () => window.webContents.send("editor:command", command),
+    click: () => window.webContents.send(eventChannels.command, command),
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -39,10 +69,12 @@ function createWindow(): void {
         label: "파일",
         submenu: [
           item("새 책…", "new", "CmdOrCtrl+N"),
-          item("열기…", "open", "CmdOrCtrl+O"),
+          item("프로젝트 열기…", "openProject", "CmdOrCtrl+O"),
+          item("EPUB 열기…", "openEpub", "CmdOrCtrl+Shift+O"),
+          item("최근 프로젝트…", "open"),
           item("DOCX 가져오기…", "import"),
           { type: "separator" },
-          item("저장 (데모)", "save", "CmdOrCtrl+S"),
+          item("저장", "save", "CmdOrCtrl+S"),
           item("EPUB/PDF 내보내기…", "export"),
           { role: "quit", label: "종료" },
         ],
@@ -88,30 +120,83 @@ function createWindow(): void {
   );
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void window.loadURL(devUrl);
-  else
-    void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+  else void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+  return window;
 }
+
+function nodeBackend(): Backend {
+  const windows = process.platform === "win32";
+  return createBackend({
+    appVersion: app.getVersion(),
+    caseInsensitive: windows,
+    userData: createNodeFs(app.getPath("userData")),
+    async openFolder(path) {
+      try {
+        if (!(await stat(path)).isDirectory()) return null;
+        const real = await realpath(path);
+        return { fs: createNodeFs(real), realPath: real };
+      } catch {
+        return null;
+      }
+    },
+    location: (path) => createNodeLocation(path),
+    joinPath: (parent, name) => join(parent, name),
+    displayPath: (path) => path,
+    async pickFolder(purpose) {
+      if (!mainWindow) return null;
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: purpose === "create" ? "새 책을 만들 위치" : "프로젝트 폴더 열기",
+        buttonLabel: purpose === "create" ? "이 위치에 만들기" : "열기",
+        properties: ["openDirectory", "createDirectory"],
+      });
+      return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+    },
+    async pickImages() {
+      if (!mainWindow) return null;
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: "이미지 추가",
+        properties: ["openFile", "multiSelections"],
+        filters: [{ name: "이미지", extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"] }],
+      });
+      if (result.canceled) return null;
+      return Promise.all(result.filePaths.map(async (path) => {
+        const size = (await stat(path)).size;
+        // 한도를 넘는 파일은 읽지 않고 한도보다 큰 빈 바이트로 넘겨 core가 TOO_LARGE로 답하게 한다.
+        return { name: basename(path), bytes: size > MAX_IMAGE_BYTES ? new Uint8Array(MAX_IMAGE_BYTES + 1) : new Uint8Array(await readFile(path)) };
+      }));
+    },
+  });
+}
+
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
 else app.whenReady().then(() => {
-  const store = createWorkspaceStore(join(app.getPath("userData"), "local-workspace"));
+  const backend = nodeBackend();
+  // 4.1의 5: 발신 창 확인 → 입력 스키마 검증 → 처리.
   function checkSender(event: IpcMainInvokeEvent) {
-    if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender))
-      throw new Error("Workspace access denied");
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame)
+      throw new Error("IPC access denied");
   }
-  ipcMain.handle("workspace:load", async (event) => {
-    checkSender(event);
-    try { return await store.load(); }
-    catch { throw new Error("Unable to read local workspace"); }
-  });
-  ipcMain.handle("workspace:save", async (event, snapshot: unknown) => {
-    checkSender(event);
-    try { await store.save(snapshot); }
-    catch { throw new Error("Unable to save local workspace"); }
-  });
-  createWindow();
+  for (const [channel, method] of Object.entries(channelMethods) as [Channel, (typeof channelMethods)[Channel]][]) {
+    ipcMain.handle(channel, async (event, input: unknown) => {
+      checkSender(event);
+      const parsed = channelInputs[channel].safeParse(input);
+      if (!parsed.success) return fail("INVALID_REQUEST");
+      if (method === "closeDecision") {
+        const { proceed } = parsed.data as { proceed: boolean };
+        if (proceed && mainWindow) {
+          allowClose = true;
+          mainWindow.close();
+        }
+        return undefined;
+      }
+      const handler = backend[method] as (value: unknown) => Promise<unknown>;
+      return handler(parsed.data);
+    });
+  }
+  mainWindow = createWindow(backend);
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow(backend);
   });
 });
 app.on("second-instance", () => {

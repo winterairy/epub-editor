@@ -200,9 +200,9 @@ export function createBackend(platform: Platform): Backend {
         }
       return staged;
     },
-    async trashMove({ sessionId, path, text }) {
+    async trashMove({ sessionId, path, text, displayName }) {
       const open = session(sessionId);
-      return open ? open.session.trashMove(path, text) : stale();
+      return open ? open.session.trashMove(path, text, displayName) : stale();
     },
     async trashRestore({ sessionId, id }) {
       const open = session(sessionId);

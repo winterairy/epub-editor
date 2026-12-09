@@ -342,11 +342,11 @@ export class ProjectSession {
 
   // ---- 휴지통(5.5). 저장을 기다리지 않고 바로 디스크에 반영한다. ----
 
-  trashMove(path: string, text: string | undefined): Promise<Result<{ entry: TrashEntry; opfHash: string }>> {
-    return this.serial(() => this.trashMoveNow(path, text));
+  trashMove(path: string, text: string | undefined, displayName?: string): Promise<Result<{ entry: TrashEntry; opfHash: string }>> {
+    return this.serial(() => this.trashMoveNow(path, text, displayName));
   }
 
-  private async trashMoveNow(path: string, text: string | undefined): Promise<Result<{ entry: TrashEntry; opfHash: string }>> {
+  private async trashMoveNow(path: string, text: string | undefined, newName?: string): Promise<Result<{ entry: TrashEntry; opfHash: string }>> {
     const problem = this.check(path);
     if (problem) return { ok: false, error: problem };
     const opfPath = this.opened.model.opfPath;
@@ -388,7 +388,7 @@ export class ProjectSession {
     const storedName = basename(path);
     const entry: TrashEntry = {
       id, originalPath: path, role,
-      displayName: (unsaved ? (staged?.[1].displayName ?? null) : projectFile.displayNames[path]) ?? null,
+      displayName: (unsaved ? (newName ?? staged?.[1].displayName ?? null) : projectFile.displayNames[path]) ?? null,
       deletedAt: new Date().toISOString(),
       storedName, size: bytes.length,
       manifest: removed ? { itemXml: removed.itemXml } : null,

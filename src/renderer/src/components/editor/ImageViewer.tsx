@@ -4,7 +4,7 @@ import type { Doc } from "../../lib/documents";
 export function ImageViewer({ doc }: { doc: Doc }) {
   return (
     <div className="image-viewer">
-      <img src={doc.text} alt={doc.name} />
+      {doc.imageUrl ? <img src={doc.imageUrl} alt={doc.name} /> : <p className="muted">이미지를 읽는 중…</p>}
       <p>{doc.name}</p>
     </div>
   );

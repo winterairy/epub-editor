@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
 import { ContextMenu } from "radix-ui";
 import { ArrowUturnLeftIcon, TrashIcon } from "@heroicons/react/24/outline";
-import type { TrashDoc } from "../lib/workspace-storage";
+
+/** 휴지통 항목 하나. 이 책의 항목만 온다(AC-01-39). */
+export type TrashItem = { id: string; name: string; path: string };
 import { Button } from "./ui/button";
 import { IconButton } from "./IconButton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
-export function TrashBin({ items, bookId, onRestore, onPurge }: {
-  items: TrashDoc[];
-  bookId: string;
+export function TrashBin({ items, onRestore, onPurge }: {
+  items: TrashItem[];
   onRestore: (id: string) => void;
   onPurge: (id?: string) => void;
 }) {
@@ -28,16 +29,14 @@ export function TrashBin({ items, bookId, onRestore, onPurge }: {
             <ContextMenu.Root key={doc.id}>
               <ContextMenu.Trigger asChild>
                 <div className="trash-row" role="group" aria-label={`휴지통: ${doc.name}`} tabIndex={0}>
-                  <span className="page-name" title={doc.name}>{doc.name}
-                    {doc.originBookId !== bookId && <small className="trash-origin">원래 책: {doc.originTitle}</small>}
-                  </span>
+                  <span className="page-name" title={doc.path}>{doc.name}</span>
                   <IconButton label={`${doc.name} 복원`} onClick={() => onRestore(doc.id)}><ArrowUturnLeftIcon aria-hidden="true" /></IconButton>
                   <IconButton label={`${doc.name} 영구 삭제`} onClick={() => confirmPurge(doc.id)}><TrashIcon aria-hidden="true" /></IconButton>
                 </div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
                 <ContextMenu.Content className="page-context-menu" onCloseAutoFocus={(event) => { if (purging) event.preventDefault(); }}>
-                  <ContextMenu.Item onSelect={() => onRestore(doc.id)}><ArrowUturnLeftIcon aria-hidden="true" /> {doc.originBookId === bookId ? "복원" : "현재 책으로 복원"}</ContextMenu.Item>
+                  <ContextMenu.Item onSelect={() => onRestore(doc.id)}><ArrowUturnLeftIcon aria-hidden="true" /> 복원</ContextMenu.Item>
                   <ContextMenu.Separator />
                   <ContextMenu.Item className="delete-page" onSelect={() => confirmPurge(doc.id)}><TrashIcon aria-hidden="true" /> 영구 삭제</ContextMenu.Item>
                 </ContextMenu.Content>

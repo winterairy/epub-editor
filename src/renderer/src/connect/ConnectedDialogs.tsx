@@ -1,48 +1,58 @@
 import { StudioDialogs } from "../components/StudioDialogs";
-import type { Doc } from "../lib/documents";
+import { createFromDialog, openRecentItem } from "../commands/open-book";
 import { changedDocs } from "../lib/diff-docs";
-import { useReviewDemo, type ExportFormat } from "../state/review-demo-state";
-import { dialogReturnFocus, useWorkbench } from "../state/workbench-state";
+import { projectState, useProject } from "../state/project-state";
+import { reviewDemoState, useReviewDemo, type ExportFormat } from "../state/review-demo-state";
+import { dialogReturnFocus, useWorkbench, workbenchState } from "../state/workbench-state";
+import { projectStore } from "../store";
 
-// 대화상자에 열린 종류·입력값·내보내기 데모 상태를 잇는다.
-// 책 정보와 대화상자의 결과 동작은 App이 넘긴다(단위 4·5에서 project 상태와 commands/로 바뀐다).
-export function ConnectedDialogs({ bookTitle, docs, hasBookEdits, onCreate, onApply, onExport, onReviewChanges, onOpenSample, onImport }: {
-  bookTitle: string;
-  docs: Doc[];
-  // 미저장 변경이나 휴지통 항목이 있는지. 내보내기 기록은 여기서 더한다.
-  hasBookEdits: boolean;
-  onCreate: () => void;
-  onApply: () => void;
-  onExport: () => void;
-  onReviewChanges: () => void;
-  onOpenSample: () => void;
-  onImport: () => void;
-}) {
+const workbench = () => workbenchState.getState();
+
+// 대화상자에 열린 종류·입력값·최근 목록·내보내기 데모 상태를 잇는다.
+export function ConnectedDialogs() {
   const kind = useWorkbench((s) => s.dialog);
   const draft = useWorkbench((s) => s.draft);
   const setDraft = useWorkbench((s) => s.setDraft);
   const closeDialog = useWorkbench((s) => s.closeDialog);
   const format = useReviewDemo((s) => s.format);
   const baseline = useReviewDemo((s) => s.baseline);
-  const hasHistory = useReviewDemo((s) => s.history.length > 0);
   const setFormat = useReviewDemo((s) => s.setFormat);
+  const docs = useProject((s) => s.docs);
+  const recent = useProject((s) => s.recent);
+  const busy = useProject((s) => s.busy);
+  const browser = projectStore().kind === "browser";
   return (
     <StudioDialogs
       kind={kind}
       draft={draft}
-      bookTitle={bookTitle}
-      hasEdits={hasBookEdits || hasHistory}
+      locationHint={browser ? "브라우저 개발 모드: 브라우저 저장소의 가상 폴더에 만듭니다." : "책 만들기를 누르면 책 폴더를 만들 위치를 고릅니다."}
+      recent={recent}
+      busy={busy}
       returnFocus={dialogReturnFocus}
       onChange={setDraft}
       exportInfo={{ format, changedCount: changedDocs(docs, baseline ?? {}).length, first: !baseline }}
       onFormatChange={(value) => setFormat(value as ExportFormat)}
-      onExport={onExport}
-      onReviewChanges={onReviewChanges}
+      onExport={() => {
+        reviewDemoState.getState().recordExport(projectState.getState().docs);
+        workbench().setNotice(`${reviewDemoState.getState().format} 내보내기 흐름을 확인했습니다. 실제 파일은 생성하지 않았습니다.`);
+        workbench().openPanel("history");
+        workbench().closeDialog();
+      }}
+      onReviewChanges={() => {
+        closeDialog();
+        workbench().openPanel("changes");
+      }}
       onClose={closeDialog}
-      onCreate={onCreate}
-      onApply={onApply}
-      onOpenSample={onOpenSample}
-      onImport={onImport}
+      onCreate={() => void createFromDialog()}
+      onApply={() => {
+        const { draft } = workbench();
+        const current = projectState.getState().book;
+        projectState.getState().setBook({ title: draft.title.trim() || current.title, author: draft.author.trim(), language: draft.language });
+        closeDialog();
+        workbench().setNotice("책 정보를 바꿨습니다. 저장하면 책 정보 파일(OPF)에 반영됩니다.");
+      }}
+      onOpenRecent={(id) => void openRecentItem(id)}
+      onImport={() => workbench().setNotice("DOCX 가져오기 화면 데모입니다. 파일은 읽지 않았습니다.")}
     />
   );
 }

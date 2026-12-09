@@ -126,7 +126,8 @@ export const channelInputs = {
     z.object({ kind: z.literal("staged"), stageId: token }).strict(),
   ]) }).strict(),
   "image:pickAndStage": z.object(S).strict(),
-  "trash:move": z.object({ ...S, path: relPath, text: text.optional() }).strict(),
+  // displayName은 아직 저장하지 않은 새 파일의 표시 이름(project.json에 아직 없음). 2026-12-09 구현 때 더함.
+  "trash:move": z.object({ ...S, path: relPath, text: text.optional(), displayName: displayName.optional() }).strict(),
   "trash:restore": z.object({ ...S, id: z.uuid() }).strict(),
   "trash:purge": z.object({ ...S, ids: z.union([z.array(z.uuid()).max(10000), z.literal("all")]) }).strict(),
   "recovery:put": z.object({ ...S, path: relPath, text: text.nullable() }).strict(),

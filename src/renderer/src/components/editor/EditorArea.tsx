@@ -8,7 +8,7 @@ import { PreviewPane } from "./PreviewPane";
 import { RichEditor } from "./RichEditor";
 
 // 활성 파일의 작업 공간: 위쪽 줄, 파일 종류와 모드에 맞는 편집기, 미리보기.
-export function EditorArea({ doc, mode, previewOpen, editor, onMode, onPreview, onExport, onCodeChange, onNormalize }: {
+export function EditorArea({ doc, mode, previewOpen, editor, onMode, onPreview, onExport, onCodeChange }: {
   doc: Doc;
   mode: "rich" | "code";
   previewOpen: boolean;
@@ -17,7 +17,6 @@ export function EditorArea({ doc, mode, previewOpen, editor, onMode, onPreview, 
   onPreview: () => void;
   onExport: () => void;
   onCodeChange: (id: string, text: string) => void;
-  onNormalize: (id: string, text: string, wasSaved: boolean) => void;
 }) {
   const rich = mode === "rich" && doc.kind === "html";
   return (
@@ -37,7 +36,6 @@ export function EditorArea({ doc, mode, previewOpen, editor, onMode, onPreview, 
               key={`${doc.id}:${mode}`}
               doc={doc}
               onChange={(text) => onCodeChange(doc.id, text)}
-              onNormalize={(text, wasSaved) => onNormalize(doc.id, text, wasSaved)}
             />
           )}
         </section>

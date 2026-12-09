@@ -22,7 +22,7 @@ export function SearchPanel({ query, docs, onQueryChange, onOpen }: {
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
       />
-      <p className="muted sidebar-note">샘플 본문 검색</p>
+      <p className="muted sidebar-note">본문과 스타일에서 찾습니다</p>
       {results.map((doc) => (
         <Button variant="ghost"
           className="search-result"

@@ -3,8 +3,8 @@ import { BottomPanel } from "../components/panel/BottomPanel";
 import { ChangesPanel } from "../components/panel/ChangesPanel";
 import { HistoryPanel } from "../components/panel/HistoryPanel";
 import { ValidationPanel } from "../components/panel/ValidationPanel";
-import type { Doc } from "../lib/documents";
 import { changedDocs } from "../lib/diff-docs";
+import { useProject } from "../state/project-state";
 import { useReviewDemo } from "../state/review-demo-state";
 import { PANEL_HEIGHT, useWorkbench } from "../state/workbench-state";
 
@@ -20,8 +20,10 @@ function useViewportHeight() {
 }
 
 // 하단 패널에 배치 상태와 데모 상태를 잇는다.
-// docs와 onOpenSample은 책의 내용을 가진 App이 넘긴다(단위 4에서 project 상태로 바뀐다).
-export function ConnectedBottomPanel({ docs, onOpenSample }: { docs: Doc[]; onOpenSample: () => void }) {
+export function ConnectedBottomPanel() {
+  const docs = useProject((s) => s.docs);
+  const openDoc = useWorkbench((s) => s.openDoc);
+  const firstBody = useProject((s) => s.docs.find((doc) => doc.role === "body")?.id);
   const panel = useWorkbench((s) => s.panel);
   const open = useWorkbench((s) => s.panelOpen);
   const panelHeight = useWorkbench((s) => s.panelHeight);
@@ -54,7 +56,7 @@ export function ConnectedBottomPanel({ docs, onOpenSample }: { docs: Doc[]; onOp
       onResize={(next) => setPanelHeight(next, maxHeight)}
     >
       {panel === "changes" && <ChangesPanel hasBaseline={Boolean(baseline)} base={base} changed={changed} />}
-      {panel === "validation" && <ValidationPanel validated={validated} onRun={runValidation} onOpenSample={onOpenSample} />}
+      {panel === "validation" && <ValidationPanel validated={validated} onRun={runValidation} onOpenSample={() => { if (firstBody) openDoc(firstBody); }} />}
       {panel === "history" && <HistoryPanel history={history} />}
     </BottomPanel>
   );

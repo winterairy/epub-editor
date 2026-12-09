@@ -1,17 +1,16 @@
 import { StatusBar } from "../components/workbench/StatusBar";
-import type { Doc } from "../lib/documents";
+import { isDirty, useProject } from "../state/project-state";
 import { useWorkbench } from "../state/workbench-state";
 
-// 상태바에 안내 문구·편집 모드·활성 파일을 잇는다. 미저장·보관 상태는 App이 넘긴다(단위 4에서 project 상태로 바뀐다).
-export function ConnectedStatusBar({ docs, dirty, storageFailed, storageSaving }: {
-  docs: Doc[];
-  dirty: boolean;
-  storageFailed: boolean;
-  storageSaving: boolean;
-}) {
+// 상태바에 안내 문구·편집 모드·활성 파일과 열린 책의 미저장·복구본 상태를 잇는다.
+export function ConnectedStatusBar() {
   const notice = useWorkbench((s) => s.notice);
   const mode = useWorkbench((s) => s.mode);
   const activeId = useWorkbench((s) => s.activeId);
-  const active = docs.find((doc) => doc.id === activeId);
-  return <StatusBar dirty={dirty} notice={notice} storageFailed={storageFailed} storageSaving={storageSaving} active={active} mode={mode} />;
+  const open = useProject((s) => s.open !== null);
+  const dirty = useProject(isDirty);
+  const recoveryFailed = useProject((s) => s.recoveryFailed);
+  const busy = useProject((s) => s.busy);
+  const active = useProject((s) => s.docs.find((doc) => doc.id === activeId));
+  return <StatusBar open={open} dirty={dirty} notice={notice} recoveryFailed={recoveryFailed} busy={busy} active={active} mode={mode} />;
 }

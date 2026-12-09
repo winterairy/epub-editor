@@ -1,5 +1,5 @@
 import { CodeBracketIcon, DocumentTextIcon, PhotoIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import type { Doc } from "../../lib/documents";
+import { isDirtyDoc, type Doc } from "../../lib/documents";
 import { TabsList, TabsTrigger } from "../ui/tabs";
 import { IconButton } from "../IconButton";
 
@@ -18,7 +18,7 @@ export function FileTabs({ tabs, activeId, onClose }: {
         >
           <TabsTrigger value={doc.id}>
             {doc.kind === "image" ? <PhotoIcon aria-hidden="true" /> : doc.kind === "css" ? <CodeBracketIcon aria-hidden="true" /> : <DocumentTextIcon aria-hidden="true" />} {doc.name}
-            {doc.text !== doc.saved && " ●"}
+            {isDirtyDoc(doc) && " ●"}
           </TabsTrigger>
           <IconButton
             label={`${doc.name} 닫기`}

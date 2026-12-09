@@ -27,7 +27,7 @@ export interface StoreRequests {
   readText(input: S & { path: string }): Promise<Result<ReadTextValue>>;
   readBytes(input: S & { ref: { kind: "file"; path: string } | { kind: "staged"; stageId: string } }): Promise<Result<{ bytes: Uint8Array; mediaType: string }>>;
   pickAndStageImages(input: S): Promise<Result<StagedImage[]> | null>;
-  trashMove(input: S & { path: string; text?: string }): Promise<Result<{ entry: TrashEntry; opfHash: string }>>;
+  trashMove(input: S & { path: string; text?: string; displayName?: string }): Promise<Result<{ entry: TrashEntry; opfHash: string }>>;
   trashRestore(input: S & { id: string }): Promise<Result<{ file: FileEntry; spineIndex: number | null; opfHash: string }>>;
   trashPurge(input: S & { ids: string[] | "all" }): Promise<Result<{ removed: string[] }>>;
   recoveryPut(input: S & { path: string; text: string | null }): Promise<Result<void>>;
