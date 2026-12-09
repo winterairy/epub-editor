@@ -21,7 +21,7 @@
 | 일반 편집기 | Tiptap / ProseMirror | 블로그 형태의 문서 편집과 문서 요소 확장 |
 | 코드 편집기 | Monaco Editor | HTML/CSS 구문 강조·자동 완성 등 코드 편집 기능 제공. 에디터와 worker를 로컬 번들에 포함 |
 | DOCX 가져오기 | Mammoth | Word 원고의 제목·문단·목록·이미지 등 구조를 HTML로 변환. Word 페이지 배치의 완전한 재현은 목표로 하지 않음 |
-| EPUB 열기·생성 | xmlbuilder2 + fflate | 계획: fflate로 기존 `.epub`의 압축을 풀어 프로젝트 폴더로 열고(1단계), 내보낼 때 EPUB 규칙에 맞게 ZIP으로 묶음. xmlbuilder2로 책 정보 파일(OPF)을 읽고, 쓸 때는 바뀐 부분만 고쳐 나머지 내용을 보존 |
+| EPUB 열기·생성 | xmlbuilder2 + fflate | 계획: fflate로 기존 `.epub`의 압축을 풀어 프로젝트 폴더로 열고(1단계), 내보낼 때 EPUB 규칙에 맞게 ZIP으로 묶음. 책 정보 파일(OPF)은 자체 XML 토큰 스캐너(`src/shared/xml-scan`)로 읽고, 쓸 때는 바뀐 부분만 고쳐 나머지 내용을 보존. xmlbuilder2는 태그 짝이 틀린 XML을 받아들여 OPF 읽기에 쓰지 않기로 함(ADR-05) |
 | PDF 생성 | Electron Chromium의 `printToPDF` | 별도 Chromium 배포 없이 인쇄용 HTML/CSS를 PDF로 출력할 계획 |
 | 데이터 검증 | Zod | 메타데이터와 프로젝트 데이터의 런타임 검증 |
 | HTML 정리 | DOMPurify | 가져오기·붙여넣기 콘텐츠의 위험 요소 제거. Word 서식 정리와 EPUB 규격 검증은 별도 처리 |
