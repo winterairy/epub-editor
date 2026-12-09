@@ -132,7 +132,7 @@ pnpm run package:win
 - **대화상자.** 모두 앱 화면 안의 대화상자입니다. 이미지 추가만 화면 쪽의 파일 선택 입력을 쓰며, main 프로세스가 여는 네이티브 파일·폴더 대화상자는 아직 없습니다.
 - **메뉴.** Electron에서는 네이티브 메뉴, 브라우저 UI에서는 주요 명령만 담은 대체 메뉴를 씁니다. 항목과 단축키는 [design.md의 메뉴와 단축키](docs/design.md#메뉴와-단축키)에 있습니다.
 
-라이브러리 사용 상태: Tiptap은 기본 확장(StarterKit)만 씁니다. Zod는 보관 데이터 검증에, DOMPurify는 미리보기 표시 전 정리와 새 책 제목 정리에, diff는 메모리 기준본과의 줄 단위 비교에 씁니다. Zustand는 화면 배치 상태(활동, 사이드바·하단 패널·미리보기의 표시와 크기)에 씁니다. Mammoth, xmlbuilder2, fflate는 설치만 했고 쓰지 않습니다. `printToPDF`는 아직 쓰지 않습니다.
+라이브러리 사용 상태: Tiptap은 기본 확장(StarterKit)만 씁니다. Zod는 보관 데이터 검증에, DOMPurify는 미리보기 표시 전 정리와 새 책 제목 정리에, diff는 메모리 기준본과의 줄 단위 비교에 씁니다. Zustand는 화면 상태(배치와 크기, 탭과 편집 모드, 대화상자, 안내 문구)와 내보내기·검증 데모 상태에 씁니다. 책의 내용은 아직 `useWorkspace`에 있습니다. Mammoth, xmlbuilder2, fflate는 설치만 했고 쓰지 않습니다. `printToPDF`는 아직 쓰지 않습니다.
 
 `pnpm run dev:web`은 Electron 파일 기능을 실행하지 않습니다. Linux 브라우저 테스트 통과가 Windows 설치 및 Electron 실행 검증을 대체하지 않습니다.
 

@@ -2,6 +2,8 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { loadWorkspace } from './lib/workspace-storage'
+import { initialTabs } from './lib/sample-book'
+import { workbenchState } from './state/workbench-state'
 import 'd2coding/d2coding-full.css'
 import './ui.css'
 import './style.css'
@@ -10,6 +12,8 @@ async function launch() {
   root.render(<p role="status">로컬 작업을 불러오는 중…</p>)
   try {
     const recovered = await loadWorkspace()
+    const { tabs, activeId } = initialTabs(recovered)
+    workbenchState.getState().setTabs(tabs, activeId)
     root.render(<React.StrictMode><App recovered={recovered} /></React.StrictMode>)
   } catch {
     root.render(<div role="alert" className="storage-start-error">

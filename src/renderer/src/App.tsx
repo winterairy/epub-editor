@@ -1,226 +1,48 @@
-import { Fragment, useEffect, useRef, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import type { ChainedCommands, Editor } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
+import { useEffect, useRef } from "react";
 import DOMPurify from "dompurify";
-import { diffLines } from "diff";
-import { monaco } from "./monaco";
 import { formatHtml } from "./lib/format-html";
 import type { Command } from "../../shared/commands";
-import {
-  ArrowDownTrayIcon, Bars3BottomLeftIcon, BoldIcon, BookOpenIcon,
-  ChevronDownIcon, ChevronUpIcon, CodeBracketIcon,
-  DocumentTextIcon, ItalicIcon, ListBulletIcon,
-  MinusIcon, NumberedListIcon, PhotoIcon, StrikethroughIcon,
-  UnderlineIcon, ViewColumnsIcon, XMarkIcon,
-} from "@heroicons/react/24/outline";
 import { Button } from "./components/ui/button";
-import { Input } from "./components/ui/input";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
-import { IconButton } from "./components/IconButton";
-import { ResourceExplorer } from "./components/ResourceExplorer";
 import { TitleBar } from "./components/workbench/TitleBar";
-import { StatusBar } from "./components/workbench/StatusBar";
-import { WelcomeScreen } from "./components/workbench/WelcomeScreen";
 import { uniqueName, type Doc, type DocKind } from "./lib/documents";
-import { plainText } from "./lib/plain-text";
-import { diffText, changedDocs as listChangedDocs } from "./lib/diff-docs";
+import { initialDocs, sampleWorkspace } from "./lib/sample-book";
 import { useWorkspace } from "./lib/useWorkspace";
 import type { Workspace } from "./lib/workspace-storage";
-import { StudioDialogs, type DialogKind } from "./components/StudioDialogs";
-import { Resizer } from "./components/workbench/Resizer";
 import { ConnectedActivityBar } from "./connect/ConnectedActivityBar";
+import { ConnectedBottomPanel } from "./connect/ConnectedBottomPanel";
+import { ConnectedDialogs } from "./connect/ConnectedDialogs";
+import { ConnectedEditor } from "./connect/ConnectedEditor";
 import { ConnectedSidebar } from "./connect/ConnectedSidebar";
-import { PANEL_HEIGHT, useWorkbench, type Panel } from "./state/workbench-state";
+import { ConnectedStatusBar } from "./connect/ConnectedStatusBar";
+import { reviewDemoState } from "./state/review-demo-state";
+import { workbenchState } from "./state/workbench-state";
 
-const readFormatState = (editor: Editor) => ({
-  bold: editor.isActive("bold"),
-  italic: editor.isActive("italic"),
-  underline: editor.isActive("underline"),
-  strike: editor.isActive("strike"),
-  code: editor.isActive("code"),
-  h2: editor.isActive("heading", { level: 2 }),
-  h3: editor.isActive("heading", { level: 3 }),
-  bulletList: editor.isActive("bulletList"),
-  orderedList: editor.isActive("orderedList"),
-  blockquote: editor.isActive("blockquote"),
-});
-type FormatItem = {
-  label: string;
-  icon: React.ReactNode;
-  active?: keyof ReturnType<typeof readFormatState>;
-  run: (chain: ChainedCommands) => ChainedCommands;
-};
-const formatGroups: FormatItem[][] = [
-  [
-    { label: "굵게", icon: <BoldIcon />, active: "bold", run: (c) => c.toggleBold() },
-    { label: "기울임", icon: <ItalicIcon />, active: "italic", run: (c) => c.toggleItalic() },
-    { label: "밑줄", icon: <UnderlineIcon />, active: "underline", run: (c) => c.toggleUnderline() },
-    { label: "취소선", icon: <StrikethroughIcon />, active: "strike", run: (c) => c.toggleStrike() },
-    { label: "인라인 코드", icon: <CodeBracketIcon />, active: "code", run: (c) => c.toggleCode() },
-  ],
-  [
-    { label: "소제목", icon: "H2", active: "h2", run: (c) => c.toggleHeading({ level: 2 }) },
-    { label: "작은 소제목", icon: "H3", active: "h3", run: (c) => c.toggleHeading({ level: 3 }) },
-    { label: "목록", icon: <ListBulletIcon />, active: "bulletList", run: (c) => c.toggleBulletList() },
-    { label: "번호 목록", icon: <NumberedListIcon />, active: "orderedList", run: (c) => c.toggleOrderedList() },
-    { label: "인용", icon: <Bars3BottomLeftIcon />, active: "blockquote", run: (c) => c.toggleBlockquote() },
-    { label: "구분선", icon: <MinusIcon />, run: (c) => c.setHorizontalRule() },
-  ],
-];
-const initialDocs: Doc[] = [
-  {
-    id: "chapter1",
-    name: "1장.xhtml",
-    kind: "html",
-    text: "<h1>새로운 책</h1><p>모든 이야기는 작은 문장에서 시작됩니다.</p><h2>첫 번째 장</h2><p>이곳에 당신의 이야기를 써보세요. 일반 편집과 코드 편집을 오가며 책을 만들어갈 수 있습니다.</p>",
-    saved: "",
-  },
-  {
-    id: "chapter2",
-    name: "2장.xhtml",
-    kind: "html",
-    text: "<h1>이야기의 다음 페이지</h1><p>다음 장의 내용을 작성해 보세요.</p>",
-    saved: "",
-  },
-  {
-    id: "style",
-    name: "스타일.css",
-    kind: "css",
-    text: "body {\n  font-family: serif;\n  line-height: 1.8;\n}\n\nh1 { margin-bottom: 1.5em; }",
-    saved: "",
-  },
-].map((doc) => {
-  const text = doc.kind === "html" ? formatHtml(doc.text) : doc.text;
-  return { ...doc, text, saved: text };
-}) as Doc[];
-const labels = {
-  changes: "변경 내용",
-  validation: "검증 결과",
-  history: "내보내기 기록",
-};
+// 화면 상태는 state/의 Zustand 상태에, 화면은 connect/의 연결 컴포넌트에 있다(design.md 13.3.2).
+// 이 파일에 남은 것: 책의 내용(useWorkspace)과 그것을 바꾸는 항목 동작(단위 4에서 project 상태와 item-actions로),
+// 명령 분배와 수신(조각 8에서 commands/로).
+const workbench = () => workbenchState.getState();
+const reviewDemo = () => reviewDemoState.getState();
 
 export function App({ recovered }: { recovered?: Workspace }) {
   const { workspace, setDocs, setBook, setOrder, setStructureDirty, commit,
-    isBusy: storageBusy, isSaving, error: storageError, retry } = useWorkspace(() => recovered ?? {
-      version: 1, bookId: crypto.randomUUID(), docs: initialDocs, trash: [],
-      order: initialDocs.map((doc) => doc.id), structureDirty: false,
-      book: { title: "이야기의 시작", author: "나의 이름", language: "ko" },
-    });
+    isBusy: storageBusy, isSaving, error: storageError, retry } = useWorkspace(() => recovered ?? sampleWorkspace());
   const { docs, trash, book, bookId, order: documentOrder, structureDirty } = workspace;
-  const [activeId, setActiveId] = useState(recovered ? recovered.docs[0]?.id ?? "" : "chapter1");
-  const [tabs, setTabs] = useState(recovered ? recovered.docs.slice(0, 1).map((doc) => doc.id) : ["chapter1", "style"]);
-  const [mode, setMode] = useState<"rich" | "code">("rich");
-  // 배치 상태. 하단 패널과 미리보기 값은 조각 4·6에서 연결 컴포넌트로 옮긴다.
-  const preview = useWorkbench((s) => s.previewOpen);
-  const panel = useWorkbench((s) => s.panel);
-  const panelOpen = useWorkbench((s) => s.panelOpen);
-  const panelHeight = useWorkbench((s) => s.panelHeight);
-  const { showActivity, toggleSidebar, togglePreview, openPanel, showPanel, setPanelOpen, togglePanel, setPanelHeight } =
-    useWorkbench(useShallow((s) => ({ showActivity: s.showActivity, toggleSidebar: s.toggleSidebar,
-      togglePreview: s.togglePreview, openPanel: s.openPanel, showPanel: s.showPanel, setPanelOpen: s.setPanelOpen,
-      togglePanel: s.togglePanel, setPanelHeight: s.setPanelHeight })));
-  const [viewportHeight, setViewportHeight] = useState(window.innerHeight);
-  const maxPanelHeight = Math.max(PANEL_HEIGHT.min, Math.min(420, viewportHeight - 280));
-  const visiblePanelHeight = Math.min(maxPanelHeight, panelHeight);
-  const [dialog, setDialog] = useState<DialogKind>(null);
-  const [titleDraft, setTitleDraft] = useState("");
-  const [authorDraft, setAuthorDraft] = useState("");
-  const [languageDraft, setLanguageDraft] = useState("ko");
-  const [template, setTemplate] = useState("빈 책");
-  const [search, setSearch] = useState("");
-  const [format, setFormat] = useState<"EPUB" | "PDF">("EPUB");
-  // 마지막으로 성공한 내보내기의 내용. 형식과 무관하게 하나만 두며, 내보낸 적이 없으면 null.
-  const [baseline, setBaseline] = useState<Record<string, Doc> | null>(null);
-  const base = baseline ?? {};
-  const [history, setHistory] = useState<string[]>([]);
-  const [validation, setValidation] = useState(false);
-  const [notice, setNotice] = useState("UI 프로토타입 · 샘플 프로젝트");
-  const active = docs.find((doc) => doc.id === activeId);
-  const activeRef = useRef(activeId);
-  activeRef.current = activeId;
-  const docsRef = useRef(docs);
-  docsRef.current = docs;
-  const codeContainer = useRef<HTMLDivElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const importGeneration = useRef(0);
-  const codeEditor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const dialogReturnFocus = useRef<HTMLElement | null>(null);
-  const panelClickWasOpen = useRef(false);
   const commandRef = useRef<(command: Command) => void>(() => {});
   const dirty = structureDirty || docs.some((doc) => doc.text !== doc.saved);
   const updateText = (id: string, text: string) =>
     setDocs((current) =>
       current.map((doc) => (doc.id === id ? { ...doc, text } : doc)),
     );
-  const editor = useEditor({
-    extensions: [StarterKit],
-    content: initialDocs[0].text,
-    editorProps: { attributes: { "aria-label": "본문 편집", role: "textbox" } },
-    onUpdate: ({ editor }) => updateText(activeRef.current, formatHtml(editor.getHTML())),
-  });
-  const formatState = useEditorState({
-    editor,
-    selector: ({ editor }) => (editor ? readFormatState(editor) : null),
-  });
-  useEffect(() => {
-    const doc = docsRef.current.find((doc) => doc.id === activeId);
-    if (doc?.kind === "html" && mode === "rich")
-      editor?.commands.setContent(doc.text, { emitUpdate: false });
-  }, [activeId, mode, editor]);
-  useEffect(() => {
-    const doc = docsRef.current.find((doc) => doc.id === activeId);
-    if (
-      !doc ||
-      doc.kind === "image" ||
-      (mode !== "code" && doc.kind === "html") ||
-      !codeContainer.current
-    )
-      return;
-    // 코드 편집기는 처음부터 블록 태그마다 줄을 나눈 상태로 연다.
-    // 정렬만으로 바뀐 내용은 변경으로 표시하지 않도록 저장본도 함께 맞춘다.
-    const text = doc.kind === "html" ? formatHtml(doc.text) : doc.text;
-    if (text !== doc.text)
-      setDocs((current) =>
-        current.map((item) =>
-          item.id === doc.id
-            ? { ...item, text, saved: doc.text === doc.saved ? text : item.saved }
-            : item,
-        ),
-      );
-    const instance = monaco.editor.create(codeContainer.current, {
-      value: text,
-      language: doc.kind === "text" ? "plaintext" : doc.kind,
-      theme: "vs-dark",
-      automaticLayout: true,
-      minimap: { enabled: false },
-      wordWrap: "on",
-      wrappingIndent: "same",
-      fontFamily: '"D2Coding", Consolas, monospace',
-      fontSize: 14,
-      padding: { top: 20 },
-      ariaLabel: doc.kind === "css" ? "CSS 코드 편집" : doc.kind === "text" ? "텍스트 파일 편집" : "HTML 코드 편집",
-    });
-    codeEditor.current = instance;
-    const subscription = instance.onDidChangeModelContent(() =>
-      updateText(doc.id, instance.getValue()),
+  // 코드 편집기가 열 때 줄을 나눈 글을 반영한다. 연 순간 미저장 변경이 없었으면 저장본도 맞춘다.
+  const normalizeText = (id: string, text: string, wasSaved: boolean) =>
+    setDocs((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, text, saved: wasSaved ? text : item.saved } : item,
+      ),
     );
-    return () => {
-      subscription.dispose();
-      const model = instance.getModel();
-      instance.dispose();
-      model?.dispose();
-      codeEditor.current = null;
-    };
-  }, [activeId, mode]);
-  useEffect(() => {
-    const listener = () => setViewportHeight(window.innerHeight);
-    window.addEventListener("resize", listener);
-    return () => window.removeEventListener("resize", listener);
-  }, []);
   useEffect(
     () => window.desktop?.onCommand((command) => commandRef.current(command)),
     [],
@@ -244,15 +66,6 @@ export function App({ recovered }: { recovered?: Workspace }) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
-  function openDoc(id: string) {
-    setTabs((current) => (current.includes(id) ? current : [...current, id]));
-    setActiveId(id);
-  }
-  function closeTab(id: string) {
-    const next = tabs.filter((tab) => tab !== id);
-    setTabs(next);
-    if (id === activeId) setActiveId(next.at(-1) ?? "");
-  }
   function addDocument(kind: DocKind, afterId?: string, duplicate = false) {
     if (kind === "image" && !duplicate) {
       imageInput.current?.click();
@@ -287,9 +100,9 @@ export function App({ recovered }: { recovered?: Workspace }) {
     });
     setDocs(next);
     setStructureDirty(true);
-    openDoc(doc.id);
-    if (!duplicate) setMode("rich");
-    setNotice(`${name} ${duplicate ? "복제" : "추가"} · 로컬에 자동 보관됩니다.`);
+    workbench().openDoc(doc.id);
+    if (!duplicate) workbench().setMode("rich");
+    workbench().setNotice(`${name} ${duplicate ? "복제" : "추가"} · 로컬에 자동 보관됩니다.`);
   }
   async function importImages(files: File[]) {
     if (!files.length) return;
@@ -323,32 +136,33 @@ export function App({ recovered }: { recovered?: Workspace }) {
         return { ...current, docs: next, order: [...current.order, ...importedIds], structureDirty: true };
       })) return;
       if (!lastId) return;
-      openDoc(lastId);
-      setNotice(`이미지 ${images.length}개 추가 · 로컬에 자동 보관됩니다.`);
+      workbench().openDoc(lastId);
+      workbench().setNotice(`이미지 ${images.length}개 추가 · 로컬에 자동 보관됩니다.`);
     } catch (error) {
       if (generation === importGeneration.current)
-        setNotice(error instanceof Error ? error.message : "이미지를 읽지 못했습니다.");
+        workbench().setNotice(error instanceof Error ? error.message : "이미지를 읽지 못했습니다.");
     }
   }
   async function deleteDocument(id: string) {
     const index = docs.findIndex((doc) => doc.id === id);
     if (index < 0) return;
     const next = docs.filter((doc) => doc.id !== id);
+    const { tabs, activeId: currentId } = workbench();
     const nextTabs = tabs.filter((tab) => tab !== id);
     if (!await commit((current) => ({
       ...current, docs: next, structureDirty: true,
       trash: [...current.trash, { ...docs[index], originBookId: bookId, originTitle: book.title, originalOrder: [...documentOrder] }],
     }))) return;
+    let activeId = currentId;
     if (id === activeId) {
       const kind = docs[index].kind;
       const siblings = next.filter((doc) => doc.kind === kind);
       const siblingIndex = docs.slice(0, index).filter((doc) => doc.kind === kind).length;
-      const target = siblings[Math.min(siblingIndex, siblings.length - 1)]?.id ?? nextTabs.at(-1) ?? "";
-      setActiveId(target);
-      if (target && !nextTabs.includes(target)) nextTabs.push(target);
+      activeId = siblings[Math.min(siblingIndex, siblings.length - 1)]?.id ?? nextTabs.at(-1) ?? "";
+      if (activeId && !nextTabs.includes(activeId)) nextTabs.push(activeId);
     }
-    setTabs(nextTabs);
-    setNotice(`${docs[index].name}을 휴지통으로 이동했습니다. 휴지통에서 복원할 수 있습니다.`);
+    workbench().setTabs(nextTabs, activeId);
+    workbench().setNotice(`${docs[index].name}을 휴지통으로 이동했습니다. 휴지통에서 복원할 수 있습니다.`);
   }
   async function restoreDocument(id: string) {
     const doc = trash.find((item) => item.id === id);
@@ -361,8 +175,8 @@ export function App({ recovered }: { recovered?: Workspace }) {
     if (!await commit((current) => ({ ...current, docs: next, order, structureDirty: true,
       trash: current.trash.filter((item) => item.id !== id),
     }))) return;
-    openDoc(id);
-    setNotice(`${originBookId === bookId ? "" : `${originTitle}의 항목을 현재 책으로 `}${name === doc.name ? `${name} 복원` : `${doc.name} 복원 · 이름이 겹쳐 ${name}으로 복원했습니다.`}`);
+    workbench().openDoc(id);
+    workbench().setNotice(`${originBookId === bookId ? "" : `${originTitle}의 항목을 현재 책으로 `}${name === doc.name ? `${name} 복원` : `${doc.name} 복원 · 이름이 겹쳐 ${name}으로 복원했습니다.`}`);
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.sidebar [aria-current="page"]')?.focus());
   }
   async function purgeTrash(id?: string) {
@@ -371,9 +185,10 @@ export function App({ recovered }: { recovered?: Workspace }) {
       trash: current.trash.filter((doc) => !removedIds.has(doc.id)),
       order: current.order.filter((docId) => !removedIds.has(docId)), structureDirty: true,
     }))) return;
-    setNotice(id ? "휴지통 항목을 영구 삭제했습니다." : "휴지통을 비웠습니다.");
+    workbench().setNotice(id ? "휴지통 항목을 영구 삭제했습니다." : "휴지통을 비웠습니다.");
   }
   function command(command: Command) {
+    const state = workbench();
     if (
       command === "new" ||
       command === "open" ||
@@ -382,65 +197,62 @@ export function App({ recovered }: { recovered?: Workspace }) {
       command === "export" ||
       command === "help"
     ) {
-      dialogReturnFocus.current = document.activeElement as HTMLElement | null;
-      setTitleDraft(command === "settings" ? book.title : "");
-      setAuthorDraft(book.author);
-      setLanguageDraft(book.language);
-      setDialog(command);
+      state.openDialog(command, {
+        title: command === "settings" ? book.title : "",
+        author: book.author,
+        language: book.language,
+      });
     } else if (command === "save") {
       setDocs((current) => current.map((doc) => ({ ...doc, saved: doc.text })));
       setStructureDirty(false);
-      setNotice("저장 동작 데모 · PC에는 파일을 쓰지 않았습니다.");
-    } else if (command === "sidebar") toggleSidebar();
-    else if (command === "panel") togglePanel();
-    else if (command === "preview") togglePreview();
-    else if (command === "search" || command === "templates") showActivity(command);
+      state.setNotice("저장 동작 데모 · PC에는 파일을 쓰지 않았습니다.");
+    } else if (command === "sidebar") state.toggleSidebar();
+    else if (command === "panel") state.togglePanel();
+    else if (command === "preview") state.togglePreview();
+    else if (command === "search" || command === "templates") state.showActivity(command);
     else if (command === "code" || command === "rich") {
+      const active = docs.find((doc) => doc.id === state.activeId);
       if (active && active.kind !== "html" && command === "rich") {
-        setNotice("일반 편집은 책 페이지에서 사용할 수 있습니다.");
+        state.setNotice("일반 편집은 책 페이지에서 사용할 수 있습니다.");
         return;
       }
       if (command === "rich")
-        setNotice(
+        state.setNotice(
           "프로토타입: 기본 문서 요소만 지원합니다. 임의 XHTML 보존은 후속 구현입니다.",
         );
-      setMode(command);
+      state.setMode(command);
     } else if (command === "validate") {
-      setValidation(true);
-      openPanel("validation");
-    } else if (command === "changes") openPanel("changes");
+      reviewDemo().runValidation();
+      state.openPanel("validation");
+    } else if (command === "changes") state.openPanel("changes");
   }
   commandRef.current = command;
   async function newBook() {
     importGeneration.current++;
-    const title = titleDraft.trim() || "새로운 책";
-    const text = formatHtml(`<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`);
+    const { draft } = workbench();
+    const title = draft.title.trim() || "새로운 책";
+    const text = formatHtml(`<h1>${DOMPurify.sanitize(title, { ALLOWED_TAGS: [] })}</h1><p>${draft.template === "빈 책" ? "첫 문장을 작성해 보세요." : "템플릿으로 이야기를 시작해 보세요."}</p>`);
     const newDocs = [{ ...initialDocs[0], id: crypto.randomUUID(), text, saved: text }, { ...initialDocs[2], id: crypto.randomUUID() }];
     if (!await commit((current) => ({ ...current, docs: newDocs, order: newDocs.map((doc) => doc.id),
       bookId: crypto.randomUUID(), book: { title, author: "나의 이름", language: "ko" }, structureDirty: false,
     }))) return;
-    setTabs([newDocs[0].id]);
-    setActiveId(newDocs[0].id);
-    setMode("rich");
-    editor?.commands.setContent(text, { emitUpdate: false });
-    setBaseline(null);
-    setHistory([]);
-    setValidation(false);
-    setDialog(null);
-    setNotice(`${template}으로 새 책 생성 데모`);
+    workbench().setTabs([newDocs[0].id], newDocs[0].id);
+    workbench().setMode("rich");
+    reviewDemo().reset();
+    workbench().closeDialog();
+    workbench().setNotice(`${draft.template}으로 새 책 생성 데모`);
   }
-  const changedDocs = listChangedDocs(docs, base);
   function demoExport() {
-    setBaseline(Object.fromEntries(docs.map((doc) => [doc.id, { ...doc }])));
-    setHistory((current) => [
-      `${format} · ${new Date().toLocaleTimeString("ko-KR")} · 출력 흐름 데모 (파일 생성 없음)`,
-      ...current,
-    ]);
-    setNotice(
-      `${format} 내보내기 흐름을 확인했습니다. 실제 파일은 생성하지 않았습니다.`,
+    reviewDemo().recordExport(docs);
+    workbench().setNotice(
+      `${reviewDemo().format} 내보내기 흐름을 확인했습니다. 실제 파일은 생성하지 않았습니다.`,
     );
-    openPanel("history");
-    setDialog(null);
+    workbench().openPanel("history");
+    workbench().closeDialog();
+  }
+  function openSample(notice: string) {
+    workbench().openDoc("chapter1");
+    workbench().setNotice(notice);
   }
   return (
     <TooltipProvider delayDuration={300}>
@@ -458,407 +270,47 @@ export function App({ recovered }: { recovered?: Workspace }) {
       <TitleBar bookTitle={book.title} showMenu={!window.desktop} onCommand={command} />
       <div className="workbench">
         <ConnectedActivityBar onSettings={() => command("settings")} />
-        <ConnectedSidebar>
-          {(activity) => (
-            <>
-              {activity === "explorer" && (
-                <>
-                  <ResourceExplorer title={book.title} bookId={bookId} docs={docs} trash={trash} activeId={activeId}
-                    onOpen={openDoc} onAdd={addDocument} onDuplicate={(id) => {
-                      const doc = docs.find((item) => item.id === id);
-                      if (doc) addDocument(doc.kind, id, true);
-                    }} onDelete={deleteDocument} onRestore={restoreDocument} onPurge={purgeTrash} />
-                  <Button variant="ghost"
-                    className="sidebar-action"
-                    onClick={() => command("settings")}
-                  >
-                    책 정보 설정
-                  </Button>
-                </>
-              )}
-              {activity === "search" && (
-                <>
-                  <Input
-                    autoFocus
-                    aria-label="책 전체 검색어"
-                    placeholder="책에서 찾기…"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                  <p className="muted sidebar-note">샘플 본문 검색</p>
-                  {search &&
-                    docs
-                      .filter((doc) => doc.kind !== "image" && plainText(doc.text).includes(search))
-                      .map((doc) => (
-                        <Button variant="ghost"
-                          className="search-result"
-                          key={doc.id}
-                          onClick={() => openDoc(doc.id)}
-                        >
-                          {doc.name}
-                          <small>{plainText(doc.text).slice(0, 80)}</small>
-                        </Button>
-                      ))}
-                  {search &&
-                    !docs.some((doc) =>
-                      doc.kind !== "image" && plainText(doc.text).includes(search),
-                    ) && <p className="sidebar-note">검색 결과가 없습니다.</p>}
-                </>
-              )}
-              {activity === "media" && (
-                <div className="sidebar-note">
-                  <PhotoIcon className="empty-icon size-10" aria-hidden="true" />
-                  <h3>책에 장면을 더하세요</h3>
-                  <p className="muted">
-                    이미지와 GIF를 추가하고 확인하세요. 로컬에 자동 보관됩니다.
-                  </p>
-                  <Button variant="ghost"
-                    onClick={() => addDocument("image")}
-                  >
-                    이미지 추가…
-                  </Button>
-                  {docs.filter((doc) => doc.kind === "image").map((doc) => (
-                    <Button key={doc.id} variant="ghost" className="tree-file" onClick={() => openDoc(doc.id)}>
-                      <PhotoIcon className="size-4" aria-hidden="true" /><span className="page-name">{doc.name}</span>
-                    </Button>
-                  ))}
-                </div>
-              )}
-              {activity === "templates" && (
-                <div className="template-list">
-                  {["빈 책", "소설", "에세이"].map((name) => (
-                    <Button variant="ghost"
-                      key={name}
-                      onClick={() => {
-                        command("new");
-                        setTemplate(name);
-                      }}
-                    >
-                      <BookOpenIcon className="size-6" aria-hidden="true" />
-                      <b>{name}</b>
-                      <small>새 책에 적용 · 데모</small>
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </ConnectedSidebar>
-        <Tabs value={activeId} onValueChange={setActiveId} className="main-column">
-          <TabsList className="file-tabs" aria-label="파일 탭" variant="line">
-            {tabs.map((id) => {
-              const doc = docs.find((doc) => doc.id === id)!;
-              return (
-                <div
-                  key={id}
-                  className={`file-tab ${activeId === id ? "selected" : ""}`}
-                >
-                  <TabsTrigger value={id}>
-                    {doc.kind === "image" ? <PhotoIcon aria-hidden="true" /> : doc.kind === "css" ? <CodeBracketIcon aria-hidden="true" /> : <DocumentTextIcon aria-hidden="true" />} {doc.name}
-                    {doc.text !== doc.saved && " ●"}
-                  </TabsTrigger>
-                  <IconButton
-                    label={`${doc.name} 닫기`}
-                    onClick={() => closeTab(id)}
-                  >
-                    <XMarkIcon aria-hidden="true" />
-                  </IconButton>
-                </div>
-              );
-            })}
-          </TabsList>
-          {active ? (
-            <TabsContent value={activeId} forceMount className="document-content" aria-label={`${active.name} 편집 작업 공간`}>
-              <div className="editor-toolbar">
-                <span className="breadcrumb">{{ html: "본문", css: "스타일", text: "파일", image: "이미지" }[active.kind]} / {active.name}</span>
-                <ToggleGroup type="single" value={mode} onValueChange={(value) => {
-                  if (value === "rich" || value === "code") command(value);
-                }} className="mode-switch" aria-label="편집 모드" size="sm">
-                  {active.kind === "html" && (
-                    <>
-                      <ToggleGroupItem value="rich">
-                        <DocumentTextIcon aria-hidden="true" /> 일반 편집
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="code">
-                        <CodeBracketIcon aria-hidden="true" /> 코드 편집
-                      </ToggleGroupItem>
-                    </>
-                  )}
-                </ToggleGroup>
-                <Button variant="ghost" size="sm"
-                  aria-pressed={preview}
-                  onClick={() => command("preview")}
-                >
-                  <ViewColumnsIcon aria-hidden="true" /> 미리보기
-                </Button>
-                <Button variant="ghost"
-                  className="primary small"
-                  onClick={() => command("export")}
-                >
-                  <ArrowDownTrayIcon aria-hidden="true" /> 내보내기
-                </Button>
-              </div>
-              <div className="editing-split">
-                <section
-                  className={`editor-area ${mode === "rich" && active.kind === "html" ? "rich" : ""}`}
-                  aria-label="편집 작업 공간"
-                >
-                  {active.kind === "image" ? (
-                    <div className="image-viewer">
-                      <img src={active.text} alt={active.name} />
-                      <p>{active.name}</p>
-                    </div>
-                  ) : mode === "rich" && active.kind === "html" ? (
-                    <>
-                      <div className="format-toolbar">
-                        {formatGroups.map((group, index) => (
-                          <Fragment key={index}>
-                            {index > 0 && <span className="divider" />}
-                            {group.map((item) => (
-                              <IconButton
-                                key={item.label}
-                                label={item.label}
-                                aria-pressed={
-                                  item.active ? Boolean(formatState?.[item.active]) : undefined
-                                }
-                                disabled={!editor}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onClick={() =>
-                                  editor && item.run(editor.chain().focus()).run()
-                                }
-                              >
-                                {item.icon}
-                              </IconButton>
-                            ))}
-                          </Fragment>
-                        ))}
-                      </div>
-                      <EditorContent editor={editor} />
-                    </>
-                  ) : (
-                    <div ref={codeContainer} className="code-editor" />
-                  )}
-                </section>
-                {preview && (
-                  <aside className="preview-pane" aria-label="책 미리보기">
-                    <div className="preview-heading">
-                      책 미리보기 <span>본문 데모</span>
-                    </div>
-                    <article
-                      dangerouslySetInnerHTML={{
-                        __html: DOMPurify.sanitize(
-                          active.kind === "html"
-                            ? active.text
-                            : "<p>본문 장을 선택하면 미리보기를 표시합니다.</p>",
-                        ),
-                      }}
-                    />
-                    <p className="preview-note">
-                      실제 EPUB 페이지 배치와 CSS 적용은 후속 구현
-                    </p>
-                  </aside>
-                )}
-              </div>
-            </TabsContent>
-          ) : (
-            <WelcomeScreen onCommand={command} />
-          )}
-          <Tabs asChild value={panel} onValueChange={(value) => {
-            openPanel(value as Panel);
-          }}>
-          <section className="bottom-panel" aria-label="하단 패널">
-            {panelOpen && (
-              <Resizer
-                className="panel-resizer"
-                label="하단 패널 높이"
-                orientation="horizontal"
-                value={visiblePanelHeight}
-                min={PANEL_HEIGHT.min}
-                max={maxPanelHeight}
-                onResize={(height) => setPanelHeight(height, maxPanelHeight)}
-              />
-            )}
-            <div className="panel-tabs">
-            <TabsList aria-label="하단 패널 탭" variant="line" className="panel-tab-list">
-              {(Object.keys(labels) as Panel[]).map((id) => (
-                <TabsTrigger
-                  key={id}
-                  value={id}
-                  aria-expanded={panel === id && panelOpen}
-                  className={panel === id && panelOpen ? "selected" : ""}
-                  onPointerDown={() => { panelClickWasOpen.current = panel === id && panelOpen; }}
-                  onClick={() => {
-                    if (panelClickWasOpen.current) setPanelOpen(false);
-                    else openPanel(id);
-                    panelClickWasOpen.current = false;
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      showPanel(id);
-                    }
-                  }}
-                >
-                  {labels[id]}
-                  {id === "changes" && (
-                    <span className="count">{changedDocs.length}</span>
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-              <IconButton
-                className="panel-toggle"
-                label={panelOpen ? "하단 패널 접기" : "하단 패널 펼치기"}
-                onClick={togglePanel}
-              >
-                {panelOpen ? <ChevronDownIcon aria-hidden="true" /> : <ChevronUpIcon aria-hidden="true" />}
-              </IconButton>
-            </div>
-            {panelOpen && (
-              <TabsContent
-                value={panel}
-                className="panel-content"
-                style={{ height: visiblePanelHeight }}
-              >
-                {panel === "changes" && (
-                  <>
-                    <div className="review-header">
-                      <div>
-                        <b>
-                          {baseline ? "마지막 내보내기와 비교" : "첫 내보내기 · 전체 내용 확인"}
-                        </b>
-                        <p>
-                          EPUB와 PDF 중 마지막으로 내보낸 내용과 비교합니다. 비교 기준은
-                          메모리에만 저장되며, 내보내기는 파일 메뉴나 편집기 위의
-                          내보내기에서 진행합니다.
-                        </p>
-                      </div>
-                    </div>
-                    {!changedDocs.length ? (
-                      <p className="muted">
-                        마지막 내보내기 이후 변경된 내용이 없습니다.
-                      </p>
-                    ) : (
-                      changedDocs.map((doc) => (
-                        <details className="diff-file" key={doc.id}>
-                          <summary>
-                            {doc.deleted ? "−" : "＋"} {doc.name}{" "}
-                            <span>
-                              {doc.deleted ? "삭제" : base[doc.id] === undefined
-                                ? "추가"
-                                : "수정"}
-                            </span>
-                          </summary>
-                          {doc.kind === "image" ? <p>이미지 {doc.deleted ? "삭제" : base[doc.id] ? "변경" : "추가"}</p> : <pre>
-                            {diffLines(
-                              diffText(base[doc.id]),
-                              diffText(doc),
-                            ).map((part, index) => (
-                              <span
-                                className={
-                                  part.added
-                                    ? "added"
-                                    : part.removed
-                                      ? "removed"
-                                      : ""
-                                }
-                                key={index}
-                              >
-                                {part.added ? "+ " : part.removed ? "- " : "  "}
-                                {part.value}
-                              </span>
-                            ))}
-                          </pre>}
-                        </details>
-                      ))
-                    )}
-                  </>
-                )}
-                {panel === "validation" && (
-                  <>
-                    <div className="review-header">
-                      <div>
-                        <b>책 검증</b>
-                        <p>
-                          아래 항목은 화면 동작을 확인하기 위한 샘플입니다.
-                          EPUBCheck는 실행하지 않습니다.
-                        </p>
-                      </div>
-                      <Button variant="ghost" onClick={() => setValidation(true)}>
-                        검증 실행 (데모)
-                      </Button>
-                    </div>
-                    {validation ? (
-                      <Button variant="ghost"
-                        className="validation-row"
-                        onClick={() => {
-                          openDoc("chapter1");
-                          setNotice("샘플 안내의 본문 파일로 이동했습니다.");
-                        }}
-                      >
-                        ⓘ 1장.xhtml · 표지를 설정해 보세요.{" "}
-                        <span>샘플 안내</span>
-                      </Button>
-                    ) : (
-                      <p className="muted">
-                        검증을 실행하면 결과와 파일 위치를 표시합니다.
-                      </p>
-                    )}
-                  </>
-                )}
-                {panel === "history" && (
-                  <>
-                    <p className="muted">이번 세션의 내보내기 흐름 데모 기록</p>
-                    {history.length ? (
-                      history.map((entry, index) => (
-                        <div className="history-row" key={index}>
-                          ✓ {entry}
-                        </div>
-                      ))
-                    ) : (
-                      <p>아직 내보내기 기록이 없습니다.</p>
-                    )}
-                  </>
-                )}
-              </TabsContent>
-            )}
-          </section>
-          </Tabs>
-        </Tabs>
+        <ConnectedSidebar title={book.title} bookId={bookId} docs={docs} trash={trash}
+          onAdd={addDocument}
+          onDuplicate={(id) => {
+            const doc = docs.find((item) => item.id === id);
+            if (doc) addDocument(doc.kind, id, true);
+          }}
+          onDelete={deleteDocument} onRestore={restoreDocument} onPurge={purgeTrash}
+          onSettings={() => command("settings")}
+          onChooseTemplate={(template) => {
+            command("new");
+            workbench().setDraft({ template });
+          }} />
+        <ConnectedEditor docs={docs} initialText={initialDocs[0].text}
+          onTextChange={updateText} onNormalize={normalizeText} onCommand={command}>
+          <ConnectedBottomPanel docs={docs}
+            onOpenSample={() => openSample("샘플 안내의 본문 파일로 이동했습니다.")} />
+        </ConnectedEditor>
       </div>
-      <StatusBar dirty={dirty} notice={notice} storageFailed={Boolean(storageError)} storageSaving={isSaving || storageBusy} active={active} mode={mode} />
-      <StudioDialogs
-        kind={dialog}
-        draft={{ title: titleDraft, author: authorDraft, language: languageDraft, template }}
+      <ConnectedStatusBar docs={docs} dirty={dirty} storageFailed={Boolean(storageError)} storageSaving={isSaving || storageBusy} />
+      <ConnectedDialogs
         bookTitle={book.title}
-        hasEdits={dirty || history.length > 0 || trash.length > 0}
-        returnFocus={dialogReturnFocus}
-        onChange={(draft) => {
-          if (draft.title !== undefined) setTitleDraft(draft.title);
-          if (draft.author !== undefined) setAuthorDraft(draft.author);
-          if (draft.language !== undefined) setLanguageDraft(draft.language);
-          if (draft.template !== undefined) setTemplate(draft.template);
-        }}
-        exportInfo={{ format, changedCount: changedDocs.length, first: !baseline }}
-        onFormatChange={(value) => setFormat(value as "EPUB" | "PDF")}
-        onExport={demoExport}
-        onReviewChanges={() => {
-          setDialog(null);
-          openPanel("changes");
-        }}
-        onClose={() => setDialog(null)}
+        docs={docs}
+        hasBookEdits={dirty || trash.length > 0}
         onCreate={newBook}
         onApply={() => {
-          setBook((current) => ({ ...current, title: titleDraft.trim() || current.title, author: authorDraft, language: languageDraft }));
-          setDialog(null);
-          setNotice("책 정보 변경 데모 · OPF 저장은 후속 구현");
+          const { draft } = workbench();
+          setBook((current) => ({ ...current, title: draft.title.trim() || current.title, author: draft.author, language: draft.language }));
+          workbench().closeDialog();
+          workbench().setNotice("책 정보 변경 데모 · OPF 저장은 후속 구현");
+        }}
+        onExport={demoExport}
+        onReviewChanges={() => {
+          workbench().closeDialog();
+          workbench().openPanel("changes");
         }}
         onOpenSample={() => {
-          openDoc("chapter1");
-          setDialog(null);
-          setNotice("현재 샘플 프로젝트를 열었습니다.");
+          workbench().openDoc("chapter1");
+          workbench().closeDialog();
+          workbench().setNotice("현재 샘플 프로젝트를 열었습니다.");
         }}
-        onImport={() => setNotice("DOCX 가져오기 화면 데모입니다. 파일은 읽지 않았습니다.")}
+        onImport={() => workbench().setNotice("DOCX 가져오기 화면 데모입니다. 파일은 읽지 않았습니다.")}
       />
     </div>
     </TooltipProvider>
