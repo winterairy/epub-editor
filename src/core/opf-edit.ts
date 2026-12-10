@@ -124,12 +124,19 @@ export function addManifestItem(text: string, xml: string): string | null {
   return items.length ? insertAfter(text, items.at(-1)!, xml) : appendChild(text, parsed.manifest, xml);
 }
 
-/** spine에 itemref를 넣는다. afterIdref의 itemref 뒤, 없으면 index 자리, 그것도 안 되면 끝. 넣은 자리(0부터)를 돌려준다. */
-export function addSpineRef(text: string, xml: string, place: { afterIdref?: string | null; index?: number | null }):
+/**
+ * spine에 itemref를 넣는다. beforeIdref의 itemref 앞, afterIdref의 itemref 뒤, 없으면 index 자리, 그것도 안 되면 끝.
+ * 넣은 자리(0부터)를 돌려준다.
+ */
+export function addSpineRef(text: string, xml: string, place: { afterIdref?: string | null; beforeIdref?: string; index?: number | null }):
   { text: string; index: number } | null {
   const parsed = parse(text);
   if (!parsed) return null;
   const refs = parsed.spine.children.filter((child) => child.localName === "itemref");
+  if (place.beforeIdref !== undefined) {
+    const before = refs.findIndex((ref) => ref.attrs.get("idref") === place.beforeIdref);
+    if (before >= 0) return { text: insertBefore(text, refs[before], xml), index: before };
+  }
   if (place.afterIdref !== undefined) {
     if (place.afterIdref === null && refs.length) return { text: insertBefore(text, refs[0], xml), index: 0 };
     const after = refs.findIndex((ref) => ref.attrs.get("idref") === place.afterIdref);

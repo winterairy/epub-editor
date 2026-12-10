@@ -7,6 +7,7 @@ import {
   addManifestItem, addSpineRef, itemrefXml, itemXml, readItemXml, removeManifestItem, setBookInfo, uniqueId, verifyOpf,
 } from "./opf-edit";
 import { openProject, type OpenedProject } from "./project";
+import { liveToken, mergeOrder, replaceToken, restorePlace, storedOrder, trashToken } from "./trash-order";
 import { fail, ok, type AppError, type FileEntry, type Result, type SaveRequest, type SaveResult, type StagedImage } from "../shared/ipc";
 import { MAX_IMAGE_BATCH_BYTES, MAX_IMAGE_BYTES, MAX_READ_BYTES, MAX_SAVE_BYTES } from "../shared/limits";
 import { APP_DIR, basename, checkComponent, checkRelPath, dirname, findCollision, isAppPath, joinPath, relativeHref } from "../shared/paths";
@@ -20,6 +21,13 @@ const IMAGE_TYPES: Record<string, string> = {
 export const IMAGE_FOLDER = "images";
 
 type Staged = { bytes: Uint8Array; mediaType: string; displayName: string; suggestedPath: string };
+
+/** spine 순서대로 늘어놓은 프로젝트 기준 경로. */
+const spinePaths = (opf: OpfModel): string[] => {
+  const byId = new Map(opf.manifest.map((item) => [item.id, item.path]));
+  return opf.spine.map((ref) => byId.get(ref.idref)).filter((path): path is string => Boolean(path));
+};
+const trashIds = (file: ProjectFile) => new Set(file.trash.map((entry) => entry.id));
 
 const bytesEqual = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, index) => value === b[index]);
 const asError = (error: unknown): AppError => {
@@ -402,6 +410,10 @@ export class ProjectSession {
     const trashDir = `${APP_DIR}/trash/${id}`;
     const displayNames = { ...projectFile.displayNames };
     delete displayNames[path];
+    // 읽기 순서에 있던 페이지는 그 자리에 자리표를 남긴다(복원 자리, core/trash-order).
+    const order = removed?.spine
+      ? storedOrder(replaceToken(mergeOrder(projectFile.order, spinePaths(current.opf), trashIds(projectFile)), liveToken(path), trashToken(id)))
+      : projectFile.order;
     // ① 휴지통에 씀 ② project.json ③ OPF ④ 원래 파일 삭제. 실패하면 앞에서 만든 것을 되돌린다.
     try {
       await this.fs.writeNew(`${trashDir}/${storedName}`, bytes);
@@ -410,7 +422,7 @@ export class ProjectSession {
       return { ok: false, error: asError(error) };
     }
     try {
-      await this.writeProject({ ...projectFile, displayNames, trash: [...projectFile.trash, entry] }, current.projectFile !== null);
+      await this.writeProject({ ...projectFile, displayNames, trash: [...projectFile.trash, entry], order }, current.projectFile !== null);
     } catch (error) {
       await this.fs.removeDir(trashDir).catch(() => undefined);
       return { ok: false, error: asError(error) };
@@ -487,9 +499,18 @@ export class ProjectSession {
     const spine = current.opf.spine.map((ref) => ref.idref);
     let spineIndex: number | null = null;
     const inSpine = entry.spine !== null || (entry.manifest === null && role === "body");
+    // 자리는 휴지통 항목까지 포함한 순서 목록에서 찾는다. 목록에 자리표가 없는 예전 항목은 지울 때의 앞 항목·번호로.
+    const merged = mergeOrder(projectFile.order, spinePaths(current.opf), trashIds(projectFile));
     if (inSpine) {
       const refXml = entry.spine && idFree ? entry.spine.itemrefXml : itemrefXml(itemId);
-      const inserted = addSpineRef(opfText, refXml, entry.spine ? { afterIdref: entry.spine.afterIdref, index: entry.spine.index } : {});
+      const idOf = (path: string) => current.opf.manifest.find((item) => item.path === path)?.id;
+      const found = restorePlace(merged, id);
+      const place = found === null
+        ? entry.spine ? { afterIdref: entry.spine.afterIdref, index: entry.spine.index } : {}
+        : "afterPath" in found ? { afterIdref: idOf(found.afterPath) ?? undefined }
+        : "beforePath" in found ? { beforeIdref: idOf(found.beforePath) ?? undefined }
+        : {};
+      const inserted = addSpineRef(opfText, refXml, place);
       if (!inserted) return fail("OPF_UNREADABLE", { path: opfPath });
       opfText = inserted.text;
       spine.splice(inserted.index, 0, itemId);
@@ -514,7 +535,8 @@ export class ProjectSession {
     const displayNames = { ...projectFile.displayNames };
     if (entry.displayName) displayNames[target] = entry.displayName;
     try {
-      await this.writeProject({ ...projectFile, displayNames, trash: projectFile.trash.filter((item) => item.id !== id) }, true);
+      const order = storedOrder(replaceToken(merged, trashToken(id), liveToken(target)));
+      await this.writeProject({ ...projectFile, displayNames, trash: projectFile.trash.filter((item) => item.id !== id), order }, true);
     } catch (error) {
       await this.fs.replace(opfPath, encodeText(current.opfText)).catch(() => undefined);
       await this.fs.remove(target).catch(() => undefined);
@@ -542,7 +564,9 @@ export class ProjectSession {
       if (!removed.length) return ok({ removed });
       // ① project.json에서 항목 제거 ② trash/<id>/ 삭제(실패해도 항목은 이미 없으므로 무시).
       try {
-        await this.writeProject({ ...projectFile, trash: projectFile.trash.filter((item) => !removed.includes(item.id)) }, true);
+        const trash = projectFile.trash.filter((item) => !removed.includes(item.id));
+        const order = storedOrder(mergeOrder(projectFile.order, spinePaths(current.opf), trashIds({ ...projectFile, trash })));
+        await this.writeProject({ ...projectFile, trash, order }, true);
       } catch (error) {
         return { ok: false, error: asError(error) };
       }

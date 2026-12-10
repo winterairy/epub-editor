@@ -8,11 +8,11 @@ test("삭제한 페이지의 편집 내용과 위치를 복원한다 (AC-01-38)"
   await page.getByRole("button", { name: "1장", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "본문 편집" });
   await editor.fill("휴지통에서도 보존할 원고");
-  // 복원 자리는 지울 때 남아 있던 앞 항목(afterIdref) 기준이다(design.md 5.5).
+  // 복원 자리는 휴지통 항목까지 포함한 순서 목록으로 찾으므로 지운 순서와 같은 순서로 복원해도 원래 순서다(design.md 5.5).
   for (const name of ["2장", "1장"]) await deleteItem(page, name);
+  await page.getByRole("button", { name: "2장 복원", exact: true }).click();
   await page.getByRole("button", { name: "1장 복원", exact: true }).click();
   await expect(editor).toContainText("휴지통에서도 보존할 원고");
-  await page.getByRole("button", { name: "2장 복원", exact: true }).click();
   await expect(page.locator(".page-explorer .tree-file").nth(0)).toHaveAccessibleName("1장");
   await expect(page.locator(".page-explorer .tree-file").nth(1)).toHaveAccessibleName("2장");
   await expect(page.getByText("휴지통이 비어 있습니다.", { exact: true })).toBeVisible();

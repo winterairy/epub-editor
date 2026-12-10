@@ -151,6 +151,74 @@ test("휴지통 이동·복원은 바로 디스크에 반영되고 원래 자리
   expect([...moved2.keys()].some((path) => path.startsWith(".epub-studio/trash/"))).toBe(false);
 });
 
+const CHAPTERS = [1, 2, 3, 4].map((n) => `OEBPS/text/chapter-00${n}.xhtml`);
+async function fourChapters() {
+  const made = await newSession();
+  value(await made.session.save({ sessionId: "s", writes: [], creates: [2, 3, 4].map((n) => (
+    { path: CHAPTERS[n - 1], role: "body" as const, text: `<p>${n}</p>`, displayName: `${n}장`, insertAfter: CHAPTERS[n - 2] }
+  )) }));
+  expect(made.session.model.spine).toEqual(CHAPTERS);
+  return made;
+}
+const permutations = <T>(items: T[]): T[][] => items.length <= 1 ? [items] : items.flatMap((item, index) =>
+  permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
+
+test("이웃한 페이지를 여러 개 지워도 어떤 순서로 복원하든 원래 순서로 돌아온다 (5.5 순서 목록)", async () => {
+  // 1~3장을 지우는 순서 6가지 × 복원하는 순서 6가지. 4장은 남아 있다.
+  for (const deleteOrder of permutations([0, 1, 2])) for (const restoreOrder of permutations([0, 1, 2])) {
+    const { session, files } = await fourChapters();
+    const ids: string[] = [];
+    for (const index of deleteOrder) ids[index] = value(await session.trashMove(CHAPTERS[index], undefined)).entry.id;
+    expect(session.model.spine).toEqual([CHAPTERS[3]]);
+    for (const index of restoreOrder) value(await session.trashRestore(ids[index]));
+    expect(session.model.spine, `지운 순서 ${deleteOrder} · 복원 순서 ${restoreOrder}`).toEqual(CHAPTERS);
+    // 자리표가 모두 사라지면 project.json에 순서 목록을 두지 않는다.
+    expect(JSON.parse(read(files, ".epub-studio/project.json")).order).toBeUndefined();
+  }
+});
+
+test("모든 페이지를 지워도, 영구 삭제가 끼어도, 다른 프로그램이 순서를 바꿔도 남은 자리를 지킨다 (5.5 순서 목록)", async () => {
+  // 네 장을 모두 지운 뒤 거꾸로가 아닌 순서로 복원.
+  let { session, files } = await fourChapters();
+  const ids = [];
+  for (const path of CHAPTERS) ids.push(value(await session.trashMove(path, undefined)).entry.id);
+  expect(session.model.spine).toEqual([]);
+  for (const index of [2, 0, 3, 1]) value(await session.trashRestore(ids[index]));
+  expect(session.model.spine).toEqual(CHAPTERS);
+
+  // 2장을 영구 삭제해도 1장·3장의 자리는 그대로.
+  ({ session, files } = await fourChapters());
+  const one = value(await session.trashMove(CHAPTERS[0], undefined)).entry.id;
+  const two = value(await session.trashMove(CHAPTERS[1], undefined)).entry.id;
+  const three = value(await session.trashMove(CHAPTERS[2], undefined)).entry.id;
+  value(await session.trashPurge([two]));
+  value(await session.trashRestore(three));
+  value(await session.trashRestore(one));
+  expect(session.model.spine).toEqual([CHAPTERS[0], CHAPTERS[2], CHAPTERS[3]]);
+
+  // 다른 프로그램이 남은 페이지의 순서를 바꾸면 그 순서를 따르고, 지운 페이지는 지울 때 앞에 있던 페이지 뒤로 돌아온다.
+  ({ session, files } = await fourChapters());
+  const second = value(await session.trashMove(CHAPTERS[1], undefined)).entry.id;
+  const opf = read(files, NEW_BOOK.opfPath);
+  const swapped = opf.replace(/(<itemref idref="chapter-001"\/>)(\s*)(<itemref idref="chapter-003"\/>)(\s*)(<itemref idref="chapter-004"\/>)/, "$5$2$3$4$1");
+  expect(swapped).not.toBe(opf);
+  files.set(NEW_BOOK.opfPath, { bytes: new TextEncoder().encode(swapped), mtimeMs: Date.now() });
+  value(await session.reload());
+  value(await session.trashRestore(second));
+  expect(session.model.spine).toEqual([CHAPTERS[3], CHAPTERS[2], CHAPTERS[0], CHAPTERS[1]]);
+});
+
+test("순서 목록에 자리표가 없는 예전 휴지통 항목은 지울 때의 앞 항목으로 복원한다", async () => {
+  const { session, files } = await fourChapters();
+  const id = value(await session.trashMove(CHAPTERS[1], undefined)).entry.id;
+  const project = JSON.parse(read(files, ".epub-studio/project.json"));
+  expect(project.order).toEqual([`p:${CHAPTERS[0]}`, `t:${id}`, `p:${CHAPTERS[2]}`, `p:${CHAPTERS[3]}`]);
+  delete project.order;
+  files.set(".epub-studio/project.json", { bytes: new TextEncoder().encode(JSON.stringify(project)), mtimeMs: Date.now() });
+  value(await session.trashRestore(id));
+  expect(session.model.spine).toEqual(CHAPTERS);
+});
+
 test("복원할 경로가 차 있으면 번호를 붙이고, 영구 삭제는 고른 항목만 지운다 (AC-01-38, 41)", async () => {
   const { session, files } = await newSession();
   const style = value(await session.trashMove(NEW_BOOK.stylePath, undefined));

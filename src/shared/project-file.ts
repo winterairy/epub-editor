@@ -32,6 +32,8 @@ export const projectFileSchema = z.object({
   ]),
   displayNames: z.record(relPath, z.string().min(1).max(200)),
   trash: z.array(trashEntrySchema).max(10000),
+  // 휴지통 항목의 자리표까지 포함한 읽기 순서(core/trash-order). 자리표가 없으면 두지 않는다.
+  order: z.array(z.string().min(3).max(1100)).max(20000).optional(),
 }).strict();
 export type ProjectFile = z.infer<typeof projectFileSchema>;
 
