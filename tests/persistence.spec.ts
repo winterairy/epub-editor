@@ -211,3 +211,71 @@ test("브라우저 프로세스를 종료하고 같은 프로필로 재실행해
     await expect(page.getByRole("textbox", { name: "본문 편집" })).toContainText("프로세스 재실행 후 복원할 원고");
   } finally { await context.close(); }
 });
+
+test("폴더가 없어진 최근 항목은 이유를 알리고 지울지 묻는다. 열려 있던 책은 그대로다 (AC-01-29)", async ({ page }) => {
+  await createBook(page, "사라질 책");
+  await createBook(page, "남는 책");
+  // 다른 프로그램이 폴더를 지운 것처럼 가상 폴더의 파일을 모두 지운다. BrowserStore는 시작할 때 읽으므로 새로고침한다.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("epub-studio-web");
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction("files", "readwrite");
+      const store = transaction.objectStore("files");
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => { for (const key of keys.result as string[][]) if (key[0] === "사라질 책") store.delete(key); };
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onabort = () => reject(transaction.error);
+    };
+  }));
+  await page.reload();
+  await expect(page.locator(".book-title")).toContainText("남는 책");
+  const editor = page.getByRole("textbox", { name: "본문 편집" });
+  await editor.click();
+  await page.keyboard.type("열어 둔 편집");
+
+  let dialog = await recentDialog(page);
+  await dialog.getByRole("button", { name: /^사라질 책 열기/ }).click();
+  let prompt = page.getByRole("alertdialog", { name: "책 폴더를 찾을 수 없습니다" });
+  await expect(prompt).toContainText("브라우저 저장소/사라질 책");
+  await prompt.getByRole("button", { name: "목록에 두기", exact: true }).click();
+  await expect(page.locator(".book-title")).toContainText("남는 책");
+  await expect(editor).toContainText("열어 둔 편집");
+  await expect(page.locator(".statusbar")).toContainText("저장하지 않은 변경");
+
+  dialog = await recentDialog(page);
+  await expect(dialog.getByRole("button", { name: /^사라질 책 열기/ })).toHaveCount(1);
+  await dialog.getByRole("button", { name: /^사라질 책 열기/ }).click();
+  prompt = page.getByRole("alertdialog", { name: "책 폴더를 찾을 수 없습니다" });
+  await prompt.getByRole("button", { name: "목록에서 지우기", exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  dialog = await recentDialog(page);
+  await expect(dialog.getByRole("button", { name: /열기/ })).toHaveText([/남는 책/]);
+  await page.keyboard.press("Escape");
+  await expect(editor).toContainText("열어 둔 편집");
+});
+
+test("복구본 보관이 실패하면 상태바에 표시하고, 편집과 저장은 계속된다 (AC-01-37)", async ({ page }) => {
+  await createBook(page);
+  // 사용자 데이터 폴더의 recovery/ 쓰기만 실패시킨다. 프로젝트 폴더 쓰기는 그대로 된다.
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      const row = args[0] as { root?: string; path?: string };
+      if (row.root === ".user-data" && row.path?.startsWith("recovery/")) throw new DOMException("Test quota failure", "QuotaExceededError");
+      return original.apply(this, args);
+    };
+  });
+  const editor = page.getByRole("textbox", { name: "본문 편집" });
+  await editor.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("보관 실패 중에도 쓴 글");
+  const recovery = page.getByRole("status", { name: "복구본 보관 상태" });
+  await expect(recovery).toHaveText("복구본 보관 실패", { timeout: 10_000 });
+  await page.keyboard.type(" 계속");
+  await expect(editor).toContainText("보관 실패 중에도 쓴 글 계속");
+  await save(page);
+  await page.reload();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(editor).toContainText("보관 실패 중에도 쓴 글 계속");
+});

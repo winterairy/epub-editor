@@ -172,3 +172,43 @@ test("키보드로 파일 탭에 포커스가 가면 외곽선이 보인다 (AC-
   await expect(container).toHaveCSS("outline-style", "solid");
   await expect(container).toHaveCSS("outline-width", "2px");
 });
+
+test("저장·새 책·열기 화면에는 데모 문구가 없고, 아직 데모인 내보내기에는 남는다 (AC-01-43)", async ({ page }) => {
+  const forbidden = /\(데모\)|샘플 상태|UI PROTOTYPE/;
+  await page.goto("/");
+  await expect(page.getByRole("main", { name: "시작 화면" })).not.toContainText(forbidden);
+  await expect(page.locator(".titlebar")).not.toContainText(forbidden);
+
+  await page.getByRole("main", { name: "시작 화면" }).getByRole("button", { name: "새 책 만들기", exact: true }).click();
+  let dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(forbidden);
+  await page.getByLabel("책 제목", { exact: true }).fill("문구 확인");
+  await page.getByRole("button", { name: "책 만들기", exact: true }).click();
+  await expect(page.locator(".statusbar")).toContainText("✓ 저장됨");
+
+  await page.getByRole("menuitem", { name: "파일", exact: true }).click();
+  await expect(page.getByRole("menu")).not.toContainText(forbidden);
+  await page.getByRole("menuitem", { name: "프로젝트 열기…", exact: true }).click();
+  dialog = page.getByRole("alertdialog", { name: "프로젝트 폴더 열기" });
+  await expect(dialog).not.toContainText(forbidden);
+  await dialog.getByRole("button", { name: "취소", exact: true }).click();
+
+  await page.getByRole("menuitem", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitem", { name: "최근 프로젝트…", exact: true }).click();
+  dialog = page.getByRole("dialog", { name: "최근 프로젝트" });
+  await expect(dialog).not.toContainText(forbidden);
+  await page.keyboard.press("Escape");
+
+  const editor = page.getByRole("textbox", { name: "본문 편집" });
+  await editor.click();
+  await page.keyboard.type("고침");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator(".statusbar")).toContainText("✓ 저장됨");
+  await expect(page.locator(".statusbar")).not.toContainText(forbidden);
+  await expect(page.locator(".titlebar")).not.toContainText(forbidden);
+
+  await page.getByRole("menuitem", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^EPUB\/PDF 내보내기/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("내보내기 (데모)");
+});

@@ -107,7 +107,10 @@ export function ResourceExplorer({ title, docs, trash, activeId, onOpen, onAdd, 
                 </ContextMenu.Portal>
               </ContextMenu.Root>
             ))}
-            {!items.length && <p className="muted sidebar-note">{label}{kind === "html" ? "가" : " 항목이"} 없습니다. 책 제목 옆 + 버튼으로 추가하세요.</p>}
+            {/* 본문 묶음에는 목차 문서도 있으므로, 읽기 순서의 페이지가 없으면 안내한다(AC-01-22). */}
+            {!items.some((doc) => kind !== "html" || doc.role === "body") && (
+              <p className="muted sidebar-note">{label}{kind === "html" ? "가" : " 항목이"} 없습니다. 책 제목 옆 + 버튼으로 추가하세요.</p>
+            )}
           </details>
         );
       })}

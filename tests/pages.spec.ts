@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { addPage, createBook, deleteItem } from "./helpers";
+import { addPage, createBook, deleteItem, save } from "./helpers";
 
 test("페이지를 추가하고 현재 원고를 독립된 페이지로 복제한다", async ({ page }) => {
   await createBook(page);
@@ -62,5 +62,22 @@ test("키보드 메뉴로 마지막 페이지까지 삭제한 뒤 다시 추가�
   await page.getByRole("menuitem", { name: "책 페이지", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "본문 편집" })).toContainText("새 페이지");
   await expect(page.getByRole("button", { name: "1장", exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("본문 파일이 하나도 없는 책도 저장하고 다시 열며, 빈 상태 안내를 보여 준다 (AC-01-22)", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await createBook(page);
+  await deleteItem(page, "1장");
+  await save(page);
+  await page.reload();
+  await expect(page.locator(".book-title")).toContainText("이야기의 시작");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByText("페이지가 없습니다. 책 제목 옆 + 버튼으로 추가하세요.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "1장", exact: true })).toHaveCount(0);
+  const closers = page.locator(".file-tab").getByRole("button", { name: /닫기$/ });
+  while (await closers.count()) await closers.first().click();
+  await expect(page.locator(".welcome")).toContainText("탐색기에서 장을 선택하세요");
   expect(errors).toEqual([]);
 });
