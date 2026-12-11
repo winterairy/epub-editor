@@ -19,6 +19,8 @@ import { decodeEntities } from "../../../shared/xml-scan";
 import { projectState, useProject } from "../state/project-state";
 import { useWorkbench, workbenchState } from "../state/workbench-state";
 import { useCodeOnly } from "./use-code-only";
+import type { LinkTargets } from "../components/editor/LinkDialog";
+import { anchorsIn } from "../lib/xhtml/anchors";
 
 /** 본문 파일이 쓰는 이미지(img의 src)를 Blob URL로 읽어 둔다. */
 function loadImages(doc: Doc): Promise<unknown> {
@@ -75,6 +77,15 @@ export function ConnectedEditor({ children }: {
     return target?.kind === "path" ? docs.find((doc) => doc.id === target.path)?.imageUrl : undefined;
   };
   setImageResolver(resolveImage);
+  // 링크 대화상자의 책 안 페이지(읽기 순서)와 그 안의 id 위치. 위치는 페이지를 고를 때만 읽는다.
+  const linkTargets: LinkTargets = {
+    pages: active?.kind === "html" ? docs.filter((doc) => doc.role === "body").map((doc) => ({ label: doc.name, href: relativeHref(active.id, doc.id) })) : [],
+    anchorsFor: (href) => {
+      const target = active ? resolveHref(active.id, href) : null;
+      const doc = target?.kind === "path" ? projectState.getState().docs.find((item) => item.id === target.path) : undefined;
+      return doc ? anchorsIn(doc.text) : [];
+    },
+  };
   // 코드 편집의 "문서 정렬": <body> 안쪽만 정렬한다. XML 오류나 공백의 뜻을 바꾸는 CSS가 있으면 정렬하지 않고 알린다(7.5).
   setXhtmlFormatter(active?.kind === "html" ? (text) => {
     const reason = formatBlockReason(text, active.id, cssReader(projectState.getState().docs));
@@ -127,7 +138,7 @@ export function ConnectedEditor({ children }: {
           blockedReason={blocked}
           previewOpen={previewOpen}
           editor={editor}
-          linkPages={active.kind === "html" ? docs.filter((doc) => doc.role === "body").map((doc) => ({ label: doc.name, href: relativeHref(active.id, doc.id) })) : []}
+          linkTargets={linkTargets}
           resolveImage={resolveImage}
           onMode={runCommand}
           onPreview={() => runCommand("preview")}

@@ -6,18 +6,18 @@ import { EditorToolbar } from "./EditorToolbar";
 import { ImageViewer } from "./ImageViewer";
 import { PreviewPane } from "./PreviewPane";
 import { RichEditor } from "./RichEditor";
-import type { LinkTarget } from "./LinkDialog";
+import type { LinkTargets } from "./LinkDialog";
 
 // 활성 파일의 작업 공간: 위쪽 줄, 파일 종류와 모드에 맞는 편집기, 미리보기.
-export function EditorArea({ doc, mode, blockedReason, previewOpen, editor, linkPages, resolveImage, onMode, onPreview, onExport, onCodeChange }: {
+export function EditorArea({ doc, mode, blockedReason, previewOpen, editor, linkTargets, resolveImage, onMode, onPreview, onExport, onCodeChange }: {
   doc: Doc;
   mode: "rich" | "code";
   /** 일반 편집을 막은 이유. 있으면 이 파일은 코드 편집 전용이다(AC-04-11, 18). */
   blockedReason: string | null;
   previewOpen: boolean;
   editor: Editor | null;
-  /** 링크 대화상자의 "책 안의 페이지" 목록. */
-  linkPages: LinkTarget[];
+  /** 링크 대화상자의 "책 안의 페이지"와 위치 목록. */
+  linkTargets: LinkTargets;
   resolveImage: (src: string) => string | undefined;
   onMode: (mode: "rich" | "code") => void;
   onPreview: () => void;
@@ -41,7 +41,7 @@ export function EditorArea({ doc, mode, blockedReason, previewOpen, editor, link
           {doc.kind === "image" ? (
             <ImageViewer doc={doc} />
           ) : rich ? (
-            <RichEditor editor={editor} linkPages={linkPages} />
+            <RichEditor editor={editor} linkTargets={linkTargets} />
           ) : (
             <CodeEditor
               key={`${doc.id}:${mode}`}

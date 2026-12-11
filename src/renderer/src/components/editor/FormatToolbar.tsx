@@ -3,12 +3,15 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import {
-  Bars3BottomLeftIcon, BoldIcon, CodeBracketIcon, ItalicIcon, LinkIcon, ListBulletIcon,
+  Bars3BottomLeftIcon, BoldIcon, CodeBracketIcon, ItalicIcon, LinkIcon, ListBulletIcon, TagIcon,
   MinusIcon, NumberedListIcon, StrikethroughIcon, UnderlineIcon,
 } from "@heroicons/react/24/outline";
 import { IconButton } from "../IconButton";
-import { applyLink, currentLinkHref, removeLink } from "../../lib/xhtml/link";
-import { LinkDialog, type LinkTarget } from "./LinkDialog";
+import { EMPTY_EXTRA, idProblem, type ExtraAttrs } from "../../lib/xhtml/attrs";
+import { applyAttrs, attrTarget, currentAttrs, type AttrTarget } from "../../lib/xhtml/element-attrs";
+import { applyLink, currentLink, removeLink, type LinkValues } from "../../lib/xhtml/link";
+import { AttrDialog } from "./AttrDialog";
+import { LinkDialog, type LinkTargets } from "./LinkDialog";
 
 const readFormatState = (editor: Editor) => ({
   bold: editor.isActive("bold"),
@@ -21,7 +24,7 @@ const readFormatState = (editor: Editor) => ({
   bulletList: editor.isActive("bulletList"),
   orderedList: editor.isActive("orderedList"),
   blockquote: editor.isActive("blockquote"),
-  link: currentLinkHref(editor) !== null,
+  link: currentLink(editor) !== null,
 });
 type FormatItem = {
   label: string;
@@ -47,18 +50,31 @@ const formatGroups: FormatItem[][] = [
   ],
 ];
 
-// 일반 편집의 서식 도구 12개(링크 포함). 누름 상태는 편집기의 선택 위치에서 읽는다.
-export function FormatToolbar({ editor, linkPages }: { editor: Editor | null; linkPages: LinkTarget[] }) {
+// 일반 편집의 서식 도구 11개와 링크, 속성 달기. 누름 상태는 편집기의 선택 위치에서 읽는다.
+export function FormatToolbar({ editor, linkTargets }: { editor: Editor | null; linkTargets: LinkTargets }) {
   const formatState = useEditorState({
     editor,
     selector: ({ editor }) => (editor ? readFormatState(editor) : null),
   });
-  // 링크 대화상자. 열 때의 링크 주소(새 링크면 null)와 고른 글이 없는지를 기억한다.
-  const [link, setLink] = useState<{ href: string | null; needsText: boolean } | null>(null);
+  // 링크 대화상자. 열 때의 링크 값(새 링크면 null)과 고른 글이 없는지를 기억한다.
+  const [link, setLink] = useState<{ initial: LinkValues | null; needsText: boolean } | null>(null);
   const openLink = () => {
     if (!editor) return;
-    const href = currentLinkHref(editor);
-    setLink({ href, needsText: href === null && editor.state.selection.empty });
+    const initial = currentLink(editor);
+    setLink({ initial, needsText: initial === null && editor.state.selection.empty });
+  };
+  // 속성 달기 대화상자. 열 때 정한 대상(고른 글 또는 문단)에 단다.
+  const [attr, setAttr] = useState<{ target: AttrTarget; initial: ExtraAttrs } | null>(null);
+  const openAttr = () => {
+    if (!editor) return;
+    const target = attrTarget(editor);
+    setAttr({ target, initial: currentAttrs(editor, target) });
+  };
+  const checkId = (id: string, own: string) => (editor ? idProblem(editor.state.doc, id, own) : null);
+  const close = () => {
+    setLink(null);
+    setAttr(null);
+    editor?.commands.focus();
   };
   // Ctrl+K: 편집 영역 안에서만 받는다(앱 메뉴 단축키가 아님). 편집기의 키 처리로 받아야 방금 누른 위치가 선택에 반영돼 있다.
   const openLinkRef = useRef(openLink);
@@ -109,10 +125,16 @@ export function FormatToolbar({ editor, linkPages }: { editor: Editor | null; li
         onMouseDown={(event) => event.preventDefault()} onClick={openLink}>
         <LinkIcon />
       </IconButton>
-      <LinkDialog open={link !== null} href={link?.href ?? null} pages={linkPages} needsText={link?.needsText ?? false}
-        onClose={() => { setLink(null); editor?.commands.focus(); }}
-        onApply={(href, text) => { if (editor) applyLink(editor, href, text); setLink(null); }}
+      <IconButton label="속성 달기 (id·class)" disabled={!editor} onMouseDown={(event) => event.preventDefault()} onClick={openAttr}>
+        <TagIcon />
+      </IconButton>
+      <LinkDialog open={link !== null} initial={link?.initial ?? null} targets={linkTargets} needsText={link?.needsText ?? false}
+        idProblem={checkId} onClose={close}
+        onApply={(values, text) => { if (editor) applyLink(editor, values, text); setLink(null); }}
         onRemove={() => { if (editor) removeLink(editor); setLink(null); }} />
+      <AttrDialog open={attr !== null} initial={attr?.initial ?? EMPTY_EXTRA} idProblem={checkId} onClose={close}
+        target={attr?.target.kind === "block" ? "커서가 있는 문단" : "고른 글"}
+        onApply={(extra) => { if (editor && attr) applyAttrs(editor, attr.target, extra); setAttr(null); }} />
     </div>
   );
 }

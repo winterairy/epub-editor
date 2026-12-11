@@ -1102,3 +1102,14 @@ dialog p {
   color: var(--destructive);
   font-size: 12px;
 }
+.link-extra summary {
+  cursor: pointer;
+  font-size: 13px;
+  margin-top: 8px;
+}
+/* 일반 편집에서 id·class를 단 글(span)을 알아볼 수 있게 한다. 책의 CSS는 일반 편집에 적용하지 않는다. */
+.tiptap span[id],
+.tiptap span[class] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}

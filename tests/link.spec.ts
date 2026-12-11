@@ -103,3 +103,74 @@ test("원래 있던 링크의 주소를 고쳐도 다른 속성은 순서까지 
   await linkDialog(page).getByRole("button", { name: "적용", exact: true }).click();
   expect(await code(page)).toContain(`<a class="noteref" epub:type="noteref" href="notes.xhtml#n2" id="r1">1</a>`);
 });
+
+test("제목·문단에 id와 종류를 달고, 다른 페이지 본문의 단어에서 그 위치로 주석 번호 링크를 건다", async ({ page }) => {
+  await createBook(page);
+  await addPage(page);
+  // 2장: 커서만 두고 속성 달기 → 그 문단에 단다.
+  await body(page).getByText("새 페이지").click();
+  await page.getByRole("button", { name: "속성 달기 (id·class)" }).click();
+  const attrs = linkDialog(page);
+  await expect(attrs).toContainText("커서가 있는 문단");
+  await attrs.getByLabel("id", { exact: true }).fill("n1");
+  await attrs.getByRole("combobox", { name: "종류 (epub:type)" }).click();
+  await page.getByRole("option", { name: "각주 (footnote)" }).click();
+  await attrs.getByRole("button", { name: "적용", exact: true }).click();
+  expect(await code(page)).toContain(`<h1 id="n1" epub:type="footnote">새 페이지</h1>`);
+
+  // 1장: 단어를 고르고 2장의 #n1로 링크. 링크에 id와 종류를 단다.
+  await page.getByRole("tab", { name: /^1장/ }).click();
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" 주석1");
+  await selectWord(page, "1");
+  await page.getByRole("button", { name: "링크 (Ctrl+K)" }).click();
+  const link = linkDialog(page);
+  await link.getByRole("combobox", { name: "책 안의 페이지" }).click();
+  await page.getByRole("option", { name: "2장", exact: true }).click();
+  await link.getByRole("combobox", { name: "위치" }).click();
+  await page.getByRole("option", { name: /^#n1 · 새 페이지/ }).click();
+  await expect(link.getByLabel("주소", { exact: true })).toHaveValue("chapter-002.xhtml#n1");
+  await link.getByText("링크 꾸미기 (id·class·종류)").click();
+  await link.getByLabel("id", { exact: true }).fill("r1");
+  await link.getByRole("combobox", { name: "종류 (epub:type)" }).click();
+  await page.getByRole("option", { name: "주석 번호 (noteref)" }).click();
+  await link.getByRole("button", { name: "적용", exact: true }).click();
+  expect(await code(page)).toContain(`주석<a href="chapter-002.xhtml#n1" id="r1" epub:type="noteref">1</a>`);
+  await save(page);
+});
+
+test("고른 단어에 class를 달아 span으로 감싸고, 겹치는 id는 막고, 속성을 지우면 span을 없앤다", async ({ page }) => {
+  await createBook(page);
+  await body(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" 강조할 말");
+  await selectWord(page, "강조할");
+  await page.getByRole("button", { name: "속성 달기 (id·class)" }).click();
+  const attrs = linkDialog(page);
+  await expect(attrs).toContainText("고른 글");
+  await attrs.getByLabel("class", { exact: true }).fill("em  key");
+  await attrs.getByLabel("id", { exact: true }).fill("1bad");
+  await attrs.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(attrs).toContainText("id는 글자나 _로 시작");
+  await attrs.getByLabel("id", { exact: true }).fill("k1");
+  await attrs.getByRole("button", { name: "적용", exact: true }).click();
+  expect(await code(page)).toContain(`<span id="k1" class="em key">강조할</span> 말`);
+
+  // 다른 단어에 같은 id → 막는다.
+  await selectWord(page, "말");
+  await page.getByRole("button", { name: "속성 달기 (id·class)" }).click();
+  await attrs.getByLabel("id", { exact: true }).fill("k1");
+  await attrs.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(attrs).toContainText("이 페이지에 이미 있는 id입니다: k1");
+  await attrs.getByRole("button", { name: "취소", exact: true }).click();
+
+  // span 안에서 속성 지우기 → span이 없어지고 글은 남는다.
+  await body(page).locator("span.em").click();
+  await page.getByRole("button", { name: "속성 달기 (id·class)" }).click();
+  await expect(attrs.getByLabel("id", { exact: true })).toHaveValue("k1");
+  await attrs.getByRole("button", { name: "속성 지우기", exact: true }).click();
+  const text = await code(page);
+  expect(text).toContain("강조할 말");
+  expect(text).not.toContain("<span");
+});
