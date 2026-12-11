@@ -1,11 +1,11 @@
 // EPUB 풀기와 확정(design.md 6.3). 검사를 통과한 EPUB을 임시 폴더에 풀고, 임시 폴더를 프로젝트로 읽어 본 뒤
 // 이름을 바꿔 확정한다. 어느 단계에서 실패하거나 취소해도 프로젝트 폴더는 남지 않는다(AC-14-16, 21, 24, 25, 31).
 
-import { FsError, type FsPort, type LocationPort } from "./fs-port";
+import { FsError, type LocationPort } from "./fs-port";
 import type { Inspected } from "./epub-inspect";
 import { openProject, type OpenedProject } from "./project";
 import { extractEntry } from "./zip-read";
-import type { AppError, EpubProgress, ProjectWarning, Result } from "../shared/ipc";
+import type { AppError, EpubProgress, Result } from "../shared/ipc";
 import { emptyProjectFile, PROJECT_FILE_PATH, writeProjectFile } from "../shared/project-file";
 import { encodeText } from "../shared/text-codec";
 
@@ -28,22 +28,12 @@ function readFailure(error: AppError): AppError {
   return error;
 }
 
-function mergeWarnings(first: ProjectWarning[], second: ProjectWarning[]): ProjectWarning[] {
-  const merged = new Map<string, ProjectWarning>();
-  for (const warning of [...first, ...second]) {
-    const existing = merged.get(warning.code);
-    const paths = [...new Set([...(existing?.paths ?? []), ...(warning.paths ?? [])])];
-    merged.set(warning.code, { code: warning.code, ...(paths.length ? { paths } : {}) });
-  }
-  return [...merged.values()];
-}
-
 /**
  * 고른 위치 바로 아래 folderName으로 EPUB을 풀어 프로젝트를 만든다.
  * 같은 이름이 이미 있으면 아무것도 만들지 않고 FOLDER_EXISTS(path에 그 이름만, 4.2).
  */
 export async function extractEpub(location: LocationPort, folderName: string, bytes: Uint8Array, inspected: Inspected,
-  options: ExtractOptions): Promise<Result<{ fs: FsPort; opened: OpenedProject }>> {
+  options: ExtractOptions): Promise<Result<OpenedProject>> {
   const { onProgress, isCancelled } = options;
   const total = inspected.files.length;
   let lastReport = 0;
@@ -53,9 +43,10 @@ export async function extractEpub(location: LocationPort, folderName: string, by
     lastReport = now;
     onProgress({ phase, done, total });
   };
-  let opened: OpenedProject | null = null;
+  // createFolder가 성공했다면 build가 끝까지 돌아 값이 들어 있다.
+  let opened!: OpenedProject;
   try {
-    const fs = await location.createFolder(folderName, async (temp) => {
+    await location.createFolder(folderName, async (temp) => {
       let written = 0;
       report("extract", 0, true);
       for (const [index, { path, entry }] of inspected.files.entries()) {
@@ -82,12 +73,13 @@ export async function extractEpub(location: LocationPort, folderName: string, by
       opened = read.value;
       if (isCancelled?.()) throw new FsError("CANCELLED");
     });
-    const result = opened as OpenedProject | null;
-    if (!result) throw new FsError("IO_ERROR");
     const obfuscated = new Set(inspected.obfuscated);
-    for (const file of result.model.files) if (obfuscated.has(file.path) && !file.marks.includes("obfuscated")) file.marks.push("obfuscated");
-    result.model.warnings = mergeWarnings(inspected.warnings, result.model.warnings);
-    return { ok: true, value: { fs, opened: result } };
+    for (const file of opened.model.files) if (obfuscated.has(file.path)) file.marks.push("obfuscated");
+    const { warnings } = opened.model;
+    if (inspected.obfuscated.length) warnings.push({ code: "OBFUSCATED_FONTS", paths: inspected.obfuscated });
+    // 검사 단계의 경고는 MIMETYPE(첫 항목이 아님)뿐이다. 읽기 단계가 같은 코드를 이미 냈으면 하나만 둔다.
+    for (const warning of inspected.warnings) if (!warnings.some((item) => item.code === warning.code)) warnings.push(warning);
+    return { ok: true, value: opened };
   } catch (error) {
     if (error instanceof FsError) return { ok: false, error: error.code === "FOLDER_EXISTS" ? { code: "FOLDER_EXISTS", path: folderName } : error.toAppError() };
     throw error;

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync, strToU8 } from "fflate";
@@ -8,8 +8,9 @@ import { createBackend, type PickedEpub, type Platform } from "../src/core/backe
 import { inspectEpub } from "../src/core/epub-inspect";
 import { createMemoryFs, createMemoryLocation, type MemoryDisk } from "../src/core/memory-fs";
 import { recoveryKey } from "../src/core/recovery";
+import { extractEpub } from "../src/core/epub-open";
 import { readZipDirectory } from "../src/core/zip-read";
-import { createNodeFs, createNodeLocation } from "../src/main/node-fs";
+import { createNodeLocation } from "../src/main/node-fs";
 import type { AppError, Result } from "../src/shared/ipc";
 
 // design.md 6절(EPUB 열기), 개발 단위 11. AC-14-01~13, 16~28, 30, 31과 D-19.
@@ -71,6 +72,9 @@ function patchEntry(bytes: Uint8Array, name: string, patch: (view: DataView, cen
   return copy;
 }
 
+/** 중앙 디렉터리의 풀린 크기를 3바이트로 속인 EPUB(압축 폭탄 흉내). */
+const lyingEpub = () => patchEntry(makeEpub(), "OEBPS/styles/book.css", (view, at) => view.setUint32(at + 24, 3, true));
+
 const value = <T>(result: Result<T> | null): T => {
   if (!result?.ok) throw new Error(`실패: ${JSON.stringify(result)}`);
   return result.value;
@@ -104,14 +108,21 @@ function memoryPlatform(disk: MemoryDisk = new Map(), userData = new Map()) {
   return { platform, disk, userData, pickEpub, reads: () => reads };
 }
 
-async function openWith(bytes: Uint8Array, options: { folderName?: string; env?: ReturnType<typeof memoryPlatform> } = {}) {
+/** EPUB을 고른 상태까지 만든다. open으로 epub:open을 부른다. */
+async function pickWith(bytes: Uint8Array, options: { env?: ReturnType<typeof memoryPlatform>; name?: string; size?: number } = {}) {
   const env = options.env ?? memoryPlatform();
-  env.pickEpub(bytes);
+  env.pickEpub(bytes, options.name, options.size);
   const backend = createBackend(env.platform);
   const picked = (await backend.epubPick())!;
-  const result = await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken, folderName: options.folderName });
-  return { env, backend, picked, result };
+  const open = (extra: { folderName?: string; discardUnsaved?: boolean; epubToken?: string } = {}) =>
+    backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken, ...extra });
+  return { env, backend, picked, open };
 }
+async function openWith(bytes: Uint8Array, options: { env?: ReturnType<typeof memoryPlatform> } = {}) {
+  const picked = await pickWith(bytes, options);
+  return { ...picked, result: await picked.open() };
+}
+const openError = async (bytes: Uint8Array) => error((await openWith(bytes)).result);
 
 test("EPUB을 풀어 프로젝트로 열고, 원본은 바꾸지 않는다 (AC-14-01~04, 06)", async () => {
   const bytes = makeEpub();
@@ -151,9 +162,7 @@ test("OPF를 읽을 수 없거나 ZIP이 잘렸으면 EPUB_DAMAGED (AC-14-16, 17
     expect(error(result).code).toBe("EPUB_DAMAGED");
     expect(env.disk.size).toBe(0);
   }
-  const full = makeEpub();
-  const truncated = full.slice(0, full.length - 30);
-  expect(["NOT_EPUB", "EPUB_DAMAGED"]).toContain(error((await openWith(truncated)).result).code);
+  expect(["NOT_EPUB", "EPUB_DAMAGED"]).toContain((await openError(makeEpub().slice(0, -30))).code);
 });
 
 test("DRM이 걸렸거나 암호화 표시가 있으면 EPUB_PROTECTED, 글꼴 난독화만 있으면 연다 (AC-14-18, 30)", async () => {
@@ -177,49 +186,45 @@ test("DRM이 걸렸거나 암호화 표시가 있으면 EPUB_PROTECTED, 글꼴 �
   expect(obfuscated.files.find((file) => file.path === "OEBPS/fonts/a.otf")?.marks).toContain("obfuscated");
 
   const flagged = patchEntry(makeEpub(), "OEBPS/text/ch1.xhtml", (view, at) => view.setUint16(at + 8, view.getUint16(at + 8, true) | 1, true));
-  expect(error((await openWith(flagged)).result).code).toBe("EPUB_PROTECTED");
+  expect((await openError(flagged)).code).toBe("EPUB_PROTECTED");
 });
 
 test("한도를 넘으면 어느 한도인지와 값을 알리고 풀지 않는다 (AC-14-21)", async () => {
-  const env = memoryPlatform();
-  env.pickEpub(makeEpub(), "큰 책.epub", 1024 ** 3 + 1);
-  const backend = createBackend(env.platform);
-  const picked = (await backend.epubPick())!;
-  expect(error(await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken }))).toMatchObject({
+  const { env, open } = await pickWith(makeEpub(), { name: "큰 책.epub", size: 1024 ** 3 + 1 });
+  expect(error(await open())).toMatchObject({
     code: "EPUB_LIMIT", detail: "FILE_SIZE", limit: { max: 1024 ** 3, actual: 1024 ** 3 + 1 },
   });
   expect(env.reads()).toBe(0);
 
   const big = patchEntry(makeEpub(), "OEBPS/styles/book.css", (view, at) => view.setUint32(at + 24, 600 * 1024 ** 2, true));
-  expect(error((await openWith(big)).result)).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_SIZE", paths: ["OEBPS/styles/book.css"] });
+  expect(await openError(big)).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_SIZE", paths: ["OEBPS/styles/book.css"] });
 
   const many: Files = baseFiles();
   for (let i = 0; i < 10_000; i++) many[`OEBPS/x/${i}.txt`] = "";
-  expect(error((await openWith(makeEpub(many))).result)).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_COUNT", limit: { max: 10_000 } });
+  expect(await openError(makeEpub(many))).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_COUNT", limit: { max: 10_000 } });
 });
 
 test("선언한 크기를 속인 항목은 EPUB_DAMAGED로 멈추고 폴더를 남기지 않는다 (AC-14-16, 31)", async () => {
-  const lying = patchEntry(makeEpub(), "OEBPS/styles/book.css", (view, at) => view.setUint32(at + 24, 3, true));
-  const { env, result } = await openWith(lying);
+  const { env, result } = await openWith(lyingEpub());
   expect(error(result)).toMatchObject({ code: "EPUB_DAMAGED", path: "OEBPS/styles/book.css" });
   expect(env.disk.size).toBe(0);
 });
 
 test("위험하거나 겹치는 이름은 문제 파일 이름과 함께 거부한다 (AC-14-13, 19, 20)", async () => {
-  expect(error((await openWith(makeEpub({ ...baseFiles(), "../밖.txt": "x" }))).result)).toMatchObject({ code: "PATH_REJECTED", path: "../밖.txt" });
-  expect(error((await openWith(makeEpub({ ...baseFiles(), "OEBPS/con.txt": "x" }))).result)).toMatchObject({ code: "NAME_INVALID", path: "OEBPS/con.txt" });
-  expect(error((await openWith(makeEpub({ ...baseFiles(), "OEBPS/Text/ch1.xhtml": "x" }))).result)).toMatchObject({ code: "NAME_COLLISION", detail: "CASE" });
-  expect(error((await openWith(makeEpub({ ...baseFiles(), ".epub-studio/project.json": "{}" }))).result)).toMatchObject({ code: "NAME_COLLISION", detail: "APP_DIR" });
+  expect((await openError(makeEpub({ ...baseFiles(), "../밖.txt": "x" })))).toMatchObject({ code: "PATH_REJECTED", path: "../밖.txt" });
+  expect((await openError(makeEpub({ ...baseFiles(), "OEBPS/con.txt": "x" })))).toMatchObject({ code: "NAME_INVALID", path: "OEBPS/con.txt" });
+  expect((await openError(makeEpub({ ...baseFiles(), "OEBPS/Text/ch1.xhtml": "x" })))).toMatchObject({ code: "NAME_COLLISION", detail: "CASE" });
+  expect((await openError(makeEpub({ ...baseFiles(), ".epub-studio/project.json": "{}" })))).toMatchObject({ code: "NAME_COLLISION", detail: "APP_DIR" });
   const badName = patchEntry(makeEpub({ ...baseFiles(), "OEBPS/a.txt": "x" }), "OEBPS/a.txt", (view, at) => view.setUint8(at + 46 + 6, 0xff));
-  expect(error((await openWith(badName)).result).code).toBe("NAME_UNDECODABLE");
+  expect((await openError(badName)).code).toBe("NAME_UNDECODABLE");
   expect(readZipDirectory(badName)).toHaveProperty("entries");
 });
 
 test("막지 않는 문제는 경고로 알린다 (AC-14-22)", async () => {
-  const files = baseFiles();
-  const reordered: Files = { "META-INF/container.xml": files["META-INF/container.xml"], mimetype: "text/plain", ...files };
-  reordered.mimetype = "text/plain";
-  reordered["OEBPS/content.opf"] = opf('\n    <item id="gone" href="text/없음.xhtml" media-type="application/xhtml+xml"/>');
+  const reordered: Files = {
+    "META-INF/container.xml": CONTAINER, ...baseFiles(), mimetype: "text/plain",
+    "OEBPS/content.opf": opf('\n    <item id="gone" href="text/없음.xhtml" media-type="application/xhtml+xml"/>'),
+  };
   const snapshot = value((await openWith(makeEpub(reordered))).result);
   expect(snapshot.warnings.map((warning) => warning.code).sort()).toEqual(["MIMETYPE", "MISSING_FILES"]);
   expect(snapshot.warnings.find((warning) => warning.code === "MISSING_FILES")?.paths).toEqual(["OEBPS/text/없음.xhtml"]);
@@ -228,14 +233,13 @@ test("막지 않는 문제는 경고로 알린다 (AC-14-22)", async () => {
 test("같은 이름 폴더가 있으면 만들지 않고, 같은 선택으로 이름만 바꿔 다시 연다 (AC-14-23)", async () => {
   const env = memoryPlatform();
   env.disk.set("옛 이야기", new Map());
-  const { backend, picked, result } = await openWith(makeEpub(), { env });
+  const { open, result } = await openWith(makeEpub(), { env });
   expect(error(result)).toEqual({ code: "FOLDER_EXISTS", path: "옛 이야기" });
   expect(env.disk.get("옛 이야기")!.size).toBe(0);
-  const again = value(await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken, folderName: "옛 이야기 2" }));
-  expect(again.displayPath).toBe("가상/옛 이야기 2");
+  expect(value(await open({ folderName: "옛 이야기 2" })).displayPath).toBe("가상/옛 이야기 2");
   // 성공하면 선택 토큰을 버린다.
-  expect(error(await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken, folderName: "셋째" }))).toMatchObject({ code: "INVALID_REQUEST" });
-  expect(error(await backend.epubOpen({ discardUnsaved: false, epubToken: "모르는 토큰" })).code).toBe("INVALID_REQUEST");
+  expect(error(await open({ folderName: "셋째" })).code).toBe("INVALID_REQUEST");
+  expect(error(await open({ epubToken: "모르는 토큰" })).code).toBe("INVALID_REQUEST");
 });
 
 test("풀다가 취소하면 CANCELLED이고 폴더를 남기지 않는다 (AC-14-25, 31)", async () => {
@@ -244,17 +248,15 @@ test("풀다가 취소하면 CANCELLED이고 폴더를 남기지 않는다 (AC-1
   const env = memoryPlatform();
   const progress: string[] = [];
   env.platform.emitEpubProgress = (value) => progress.push(value.phase);
-  env.pickEpub(makeEpub(files));
-  const backend = createBackend(env.platform);
-  const picked = (await backend.epubPick())!;
-  const running = backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken });
+  const { backend, open } = await pickWith(makeEpub(files), { env });
+  const running = open();
   await new Promise((resolve) => setTimeout(resolve, 5));
   await backend.epubCancel();
   expect(error(await running).code).toBe("CANCELLED");
   expect(env.disk.size).toBe(0);
   expect(progress).toContain("extract");
   // 취소해도 선택은 남아 다시 열 수 있다.
-  expect(value(await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken })).book.title).toBe("옛 이야기");
+  expect(value(await open()).book.title).toBe("옛 이야기");
 });
 
 test("방금 만든 폴더에는 예전 복구본을 제안하지 않고, 옛 복구본은 지우지 않고 옮겨 둔다 (D-19)", async () => {
@@ -283,21 +285,15 @@ test("열기에 실패하면 '저장 안 함'을 골랐어도 열려 있던 책�
 test("실제 폴더에서도 임시 폴더를 남기지 않고 풀고, 실패하면 아무것도 남기지 않는다", async () => {
   const parent = await mkdtemp(join(tmpdir(), "epub-open-"));
   const location = createNodeLocation(parent);
-  const inspected = inspectEpub(makeEpub(), parent.length + 1 + "책".length);
-  expect(inspected.ok).toBe(true);
-  const { extractEpub } = await import("../src/core/epub-open");
-  const done = value(await extractEpub(location, "책", makeEpub(), (inspected as { ok: true; value: never }).value, { createdBy: "test", fileName: "책.epub" }));
-  expect(done.opened.model.book.title).toBe("옛 이야기");
+  const inspected = value(inspectEpub(makeEpub(), parent.length + 1 + "책".length));
+  const done = value(await extractEpub(location, "책", makeEpub(), inspected, { createdBy: "test", fileName: "책.epub" }));
+  expect(done.model.book.title).toBe("옛 이야기");
   expect(await readFile(join(parent, "책", "OEBPS", "text", "ch1.xhtml"), "utf8")).toBe(CHAPTER);
   expect(await readdir(parent)).toEqual(["책"]);
-  const lying = patchEntry(makeEpub(), "OEBPS/styles/book.css", (view, at) => view.setUint32(at + 24, 3, true));
-  const failed = inspectEpub(lying, 0);
-  expect(failed.ok).toBe(true);
-  const result = await extractEpub(location, "둘째", lying, (failed as { ok: true; value: never }).value, { createdBy: "test", fileName: "둘째.epub" });
+  const lying = lyingEpub();
+  const result = await extractEpub(location, "둘째", lying, value(inspectEpub(lying, 0)), { createdBy: "test", fileName: "둘째.epub" });
   expect(error(result).code).toBe("EPUB_DAMAGED");
   expect(await readdir(parent)).toEqual(["책"]);
-  expect((await stat(join(parent, "책"))).isDirectory()).toBe(true);
-  expect(createNodeFs(join(parent, "책")).displayPath).toContain("책");
 });
 
 const SAMPLE_DIR = join(process.cwd(), "src", "sample");
@@ -307,12 +303,7 @@ test("로컬 표본 EPUB을 모두 연다 (표본이 없으면 건너뜀)", asyn
   test.skip(names.length === 0, "표본 없음");
   for (const name of names) {
     const bytes = new Uint8Array(await readFile(join(SAMPLE_DIR, name)));
-    const env = memoryPlatform();
-    env.pickEpub(bytes, name);
-    const backend = createBackend(env.platform);
-    const picked = (await backend.epubPick())!;
-    const result = await backend.epubOpen({ discardUnsaved: false, epubToken: picked.epubToken });
-    const snapshot = value(result);
+    const snapshot = value(await (await pickWith(bytes, { name })).open());
     expect(snapshot.spine.length, name).toBeGreaterThan(0);
     console.log(`${name}: ${snapshot.files.length}개 파일, 본문 ${snapshot.spine.length}개, EPUB ${snapshot.book.epubVersion}, 경고 ${JSON.stringify(snapshot.warnings)}`);
   }

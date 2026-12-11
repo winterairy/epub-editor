@@ -145,7 +145,7 @@ function nodeBackend(): Backend {
     async pickFolder(purpose) {
       if (!mainWindow) return null;
       const result = await dialog.showOpenDialog(mainWindow, {
-        title: purpose === "create" ? "새 책을 만들 위치" : purpose === "epub-location" ? "프로젝트 폴더를 만들 위치" : "프로젝트 폴더 열기",
+        title: { create: "새 책을 만들 위치", "epub-location": "프로젝트 폴더를 만들 위치", open: "프로젝트 폴더 열기" }[purpose],
         buttonLabel: purpose === "open" ? "열기" : "이 위치에 만들기",
         properties: ["openDirectory", "createDirectory"],
       });
@@ -160,9 +160,8 @@ function nodeBackend(): Backend {
       });
       const path = result.canceled ? undefined : result.filePaths[0];
       if (!path) return null;
-      const size = (await stat(path)).size;
       // 원본은 읽기 전용으로 한 번만 읽는다(AC-14-04). 크기 검사는 core가 읽기 전에 한다.
-      return { name: basename(path), parent: dirname(path), size, read: async () => new Uint8Array(await readFile(path)) };
+      return { name: basename(path), parent: dirname(path), size: (await stat(path)).size, read: async () => new Uint8Array(await readFile(path)) };
     },
     emitEpubProgress(progress) {
       mainWindow?.webContents.send(eventChannels.epubProgress, progress);

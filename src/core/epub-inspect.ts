@@ -21,8 +21,6 @@ const FONT_OBFUSCATION = new Set(["http://www.idpf.org/2008/embedding", "http://
 export type InspectedFile = { path: string; entry: ZipEntry };
 export type Inspected = {
   files: InspectedFile[];
-  /** 만들 폴더(빈 폴더 항목 포함). */
-  dirs: string[];
   totalSize: number;
   warnings: ProjectWarning[];
   /** 난독화된 글꼴의 경로(6.4). */
@@ -131,9 +129,9 @@ export function inspectEpub(bytes: Uint8Array, rootLength: number): Result<Inspe
     }
   }
 
-  // 막지 않는 경고(AC-14-22). mimetype 내용, 빠진 파일, rootfile 여러 개는 프로젝트로 읽을 때 붙는다.
+  // 막지 않는 경고(AC-14-22). mimetype 내용, 빠진 파일, rootfile 여러 개는 프로젝트로 읽을 때, 난독화 글꼴은 풀 때 붙는다.
+  // 빈 폴더 항목은 만들지 않는다(파일이 든 폴더는 파일을 쓸 때 생긴다).
   const warnings: ProjectWarning[] = [];
   if (entries[0]?.name !== "mimetype") warnings.push({ code: "MIMETYPE", paths: ["mimetype"] });
-  if (obfuscated.length) warnings.push({ code: "OBFUSCATED_FONTS", paths: obfuscated });
-  return ok({ files, dirs, totalSize, warnings, obfuscated });
+  return ok({ files, totalSize, warnings, obfuscated });
 }

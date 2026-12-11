@@ -12,7 +12,8 @@ export type ZipEntry = {
   method: number;
   compressedSize: number;
   size: number;
-  localOffset: number;
+  /** 압축된 데이터의 시작 위치(범위 검사를 마친 값). */
+  dataStart: number;
 };
 
 export type ZipProblem =
@@ -86,7 +87,7 @@ export function readZipDirectory(bytes: Uint8Array): { entries: ZipEntry[] } | {
     if (localOffset + 30 > offset || u32(view, localOffset) !== LOCAL) return { problem: { code: "EPUB_DAMAGED", detail: "ENTRY" } };
     const dataStart = localOffset + 30 + u16(view, localOffset + 26) + u16(view, localOffset + 28);
     if (dataStart + compressedSize > offset) return { problem: { code: "EPUB_DAMAGED", detail: "ENTRY" } };
-    entries.push({ name, isDir: name !== null && name.endsWith("/"), flags, method, compressedSize, size: uncompressed, localOffset });
+    entries.push({ name, isDir: name !== null && name.endsWith("/"), flags, method, compressedSize, size: uncompressed, dataStart });
     at = next;
   }
   return { entries };
@@ -97,17 +98,14 @@ export function readZipDirectory(bytes: Uint8Array): { entries: ZipEntry[] } | {
  * 선언 크기보다 많은 메모리를 쓰지 못하게 한다. 결과 길이가 선언과 다르면 null(손상).
  */
 export function extractEntry(bytes: Uint8Array, entry: ZipEntry): Uint8Array | null {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const dataStart = entry.localOffset + 30 + u16(view, entry.localOffset + 26) + u16(view, entry.localOffset + 28);
-  const data = bytes.subarray(dataStart, dataStart + entry.compressedSize);
+  if (entry.method !== 0 && entry.method !== 8) return null;
+  const data = bytes.subarray(entry.dataStart, entry.dataStart + entry.compressedSize);
   let out: Uint8Array;
-  if (entry.method === 0) out = data.slice();
-  else if (entry.method === 8) {
-    try {
-      out = inflateSync(data, { out: new Uint8Array(entry.size + 1) });
-    } catch {
-      return null;
-    }
-  } else return null;
+  try {
+    // 저장(0)도 복사한다. 풀린 파일이 EPUB 전체 버퍼를 붙잡지 않게.
+    out = entry.method === 0 ? data.slice() : inflateSync(data, { out: new Uint8Array(entry.size + 1) });
+  } catch {
+    return null;
+  }
   return out.length === entry.size ? out : null;
 }

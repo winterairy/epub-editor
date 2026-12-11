@@ -60,10 +60,11 @@ export function createBackend(platform: Platform): Backend {
   let dirty = false;
   const tokens = new Map<string, string>();
   // EPUB 열기의 선택 토큰(4.1의 2). 종류마다 최근 하나만 유효하고, 실패·취소로는 버리지 않는다.
-  let epubPick: { token: string; file: PickedEpub } | null = null;
+  let epubPick: { token: string; file: PickedEpub; suggested: string } | null = null;
   let epubLocation: { token: string; path: string } | null = null;
   let epubCancelled = false;
   let epubRunning = false;
+  const createdBy = `epub-studio ${platform.appVersion}`.slice(0, 50);
   const same = (a: string, b: string) => (platform.caseInsensitive ? a.toLowerCase() === b.toLowerCase() : a === b);
 
   async function loadState(): Promise<AppState> {
@@ -119,17 +120,17 @@ export function createBackend(platform: Platform): Backend {
   }
 
   /** 열기에 성공한 폴더로 세션을 바꾼다(4.4의 3: 읽기 성공 뒤, 새 책의 복구본 확인 전에 이전 복구본을 지움). */
-  async function activate(fs: FsPort, realPath: string, discardUnsaved: boolean,
-    options: { opened?: OpenedProject; fresh?: boolean } = {}): Promise<Result<ProjectSnapshot>> {
-    const opened = options.opened ? ok(options.opened) : await openProject(fs);
+  /** created는 방금 만든 폴더의 읽기 결과(새 책, EPUB 열기). 있으면 다시 읽지 않고, 복구를 제안하지 않는다(D-19). */
+  async function activate(fs: FsPort, realPath: string, discardUnsaved: boolean, created?: OpenedProject): Promise<Result<ProjectSnapshot>> {
+    const opened = created ? ok(created) : await openProject(fs);
     if (!opened.ok) return opened;
     if (discardUnsaved && current) await current.recovery.discard();
     const key = await recoveryKey(realPath, platform.caseInsensitive);
     // D-19: 방금 만든 폴더에는 복구를 제안하지 않는다. 같은 경로에 예전 책의 복구본이 남아 있으면 지우지 않고 옮겨 둔다.
-    if (options.fresh) await archiveRecovery(platform.userData, key).catch(() => undefined);
+    if (created) await archiveRecovery(platform.userData, key).catch(() => undefined);
     const recovery = new RecoveryStore(platform.userData, key, fs.displayPath);
-    const session = new ProjectSession(fs, opened.value, `epub-studio ${platform.appVersion}`.slice(0, 50));
-    const summary = options.fresh ? null
+    const session = new ProjectSession(fs, opened.value, createdBy);
+    const summary = created ? null
       : await recovery.summary(async (path) => ((await fs.stat(path))?.kind === "file" ? fs.readBytes(path) : null)).catch(() => null);
     current = { sessionId: crypto.randomUUID(), realPath, session, recovery };
     // 세션이 바뀌면 선택 토큰을 버린다(4.1의 2).
@@ -140,10 +141,10 @@ export function createBackend(platform: Platform): Backend {
     return ok({ ...opened.value.model, sessionId: current.sessionId, displayPath: fs.displayPath, recovery: summary });
   }
 
-  async function openPath(path: string, discardUnsaved: boolean, options: { opened?: OpenedProject; fresh?: boolean } = {}): Promise<Result<ProjectSnapshot>> {
+  async function openPath(path: string, discardUnsaved: boolean, created?: OpenedProject): Promise<Result<ProjectSnapshot>> {
     const folder = await platform.openFolder(path).catch(() => null);
     if (!folder) return fail("FOLDER_MISSING", { path: platform.displayPath(path) });
-    return activate(folder.fs, folder.realPath, discardUnsaved, options);
+    return activate(folder.fs, folder.realPath, discardUnsaved, created);
   }
 
   function session(sessionId: string): Current | null {
@@ -180,9 +181,9 @@ export function createBackend(platform: Platform): Backend {
     async createProject({ discardUnsaved, title, locationToken, folderName }) {
       const parent = tokens.get(locationToken);
       if (parent === undefined) return fail("INVALID_REQUEST");
-      const created = await createProject(platform.location(parent), { title, folderName, createdBy: `epub-studio ${platform.appVersion}`.slice(0, 50) });
+      const created = await createProject(platform.location(parent), { title, folderName, createdBy });
       if (!created.ok) return created;
-      return openPath(platform.joinPath(parent, newBookFolderName(title, folderName)), discardUnsaved, { opened: created.value, fresh: true });
+      return openPath(platform.joinPath(parent, newBookFolderName(title, folderName)), discardUnsaved, created.value);
     },
     async pickAndOpen({ discardUnsaved }) {
       const path = await platform.pickFolder("open");
@@ -269,10 +270,9 @@ export function createBackend(platform: Platform): Backend {
     async epubPick() {
       const file = await platform.pickEpub();
       if (!file) return null;
-      epubPick = { token: crypto.randomUUID(), file };
+      epubPick = { token: crypto.randomUUID(), file, suggested: folderNameFromTitle(file.name.replace(/\.epub$/i, "")) };
       epubLocation = null;
-      const stem = file.name.replace(/\.epub$/i, "");
-      return { epubToken: epubPick.token, fileName: file.name, displayParent: platform.displayPath(file.parent), suggestedFolderName: folderNameFromTitle(stem) };
+      return { epubToken: epubPick.token, fileName: file.name, displayParent: platform.displayPath(file.parent), suggestedFolderName: epubPick.suggested };
     },
     async epubPickLocation({ epubToken }) {
       if (epubPick?.token !== epubToken) return null;
@@ -283,11 +283,11 @@ export function createBackend(platform: Platform): Backend {
     },
     async epubOpen({ discardUnsaved, epubToken, locationToken, folderName }) {
       const picked = epubPick;
-      if (!picked || picked.token !== epubToken) return fail("INVALID_REQUEST", { detail: "TOKEN" });
-      if (locationToken !== undefined && epubLocation?.token !== locationToken) return fail("INVALID_REQUEST", { detail: "TOKEN" });
+      if (picked?.token !== epubToken || (locationToken !== undefined && epubLocation?.token !== locationToken))
+        return fail("INVALID_REQUEST", { detail: "TOKEN" });
       if (epubRunning) return fail("INVALID_REQUEST", { detail: "BUSY" });
       const parent = locationToken !== undefined ? epubLocation!.path : picked.file.parent;
-      const name = folderName?.trim() ? folderName : folderNameFromTitle(picked.file.name.replace(/\.epub$/i, ""));
+      const name = folderName?.trim() ? folderName : picked.suggested;
       const nameProblem = checkComponent(name);
       if (nameProblem) return fail(nameProblem.code, { path: name, detail: nameProblem.detail });
       epubRunning = true;
@@ -296,12 +296,8 @@ export function createBackend(platform: Platform): Backend {
         const sized = checkEpubFileSize(picked.file.size);
         if (!sized.ok) return sized;
         platform.emitEpubProgress?.({ phase: "inspect", done: 0, total: 1 });
-        let bytes: Uint8Array;
-        try {
-          bytes = await picked.file.read();
-        } catch {
-          return fail("IO_ERROR", { detail: "READ_EPUB" });
-        }
+        const bytes = await picked.file.read().catch(() => null);
+        if (!bytes) return fail("IO_ERROR", { detail: "READ_EPUB" });
         const location = platform.location(parent);
         if (await location.exists(name).catch(() => false)) return fail("FOLDER_EXISTS", { path: name });
         const rootLength = platform.joinPath(parent, name).length;
@@ -309,14 +305,14 @@ export function createBackend(platform: Platform): Backend {
         if (!inspected.ok) return inspected;
         if (epubCancelled) return fail("CANCELLED");
         const extracted = await extractEpub(location, name, bytes, inspected.value, {
-          createdBy: `epub-studio ${platform.appVersion}`.slice(0, 50),
+          createdBy,
           fileName: picked.file.name,
           onProgress: platform.emitEpubProgress,
           isCancelled: () => epubCancelled,
         });
         if (!extracted.ok) return extracted;
-        const opened = await openPath(platform.joinPath(parent, name), discardUnsaved, { opened: extracted.value.opened, fresh: true });
-        return opened;
+        // await을 빼면 열기가 끝나기 전에 finally가 돌아 epubRunning이 풀린다.
+        return await openPath(platform.joinPath(parent, name), discardUnsaved, extracted.value);
       } finally {
         epubRunning = false;
       }
