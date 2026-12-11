@@ -159,3 +159,17 @@ export class RecoveryStore {
     return { updatedAt: meta.updatedAt, fileCount: paths.length, changedOutside };
   }
 }
+
+/**
+ * D-19: 방금 만든 프로젝트 폴더의 키에 예전 책의 복구본이 남아 있으면, 지우지 않고 `recovery/<키>.archived-<시각>/`로 옮긴다.
+ * 새 책의 복구본이 그 자리에 쓰여 옛 복구본을 덮어쓰지 않게 하기 위해서다. 정리는 TASK-05.
+ */
+export async function archiveRecovery(userData: FsPort, key: string): Promise<boolean> {
+  const dir = `recovery/${key}`;
+  const files = (await userData.listFiles()).filter((file) => file.path.startsWith(`${dir}/`));
+  if (!files.length) return false;
+  const target = `recovery/${key}.archived-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  for (const file of files) await userData.writeNew(`${target}/${file.path.slice(dir.length + 1)}`, await userData.readBytes(file.path));
+  await userData.removeDir(dir);
+  return true;
+}

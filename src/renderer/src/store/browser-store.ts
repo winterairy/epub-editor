@@ -4,6 +4,7 @@
 
 import { createBackend } from "../../../core/backend";
 import { createMemoryFs, createMemoryLocation } from "../../../core/memory-fs";
+import type { EpubProgress } from "../../../shared/ipc";
 import type { ProjectStore } from "../../../shared/store-api";
 import { askBrowserFolder } from "../state/browser-picker-state";
 import { openIdbDisk } from "./idb-disk";
@@ -12,11 +13,11 @@ import { openIdbDisk } from "./idb-disk";
 const USER_DATA = ".user-data";
 export const BROWSER_LOCATION = "브라우저 저장소";
 
-function pickFiles(accept: string): Promise<File[] | null> {
+function pickFiles(accept: string, multiple = true): Promise<File[] | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.multiple = true;
+    input.multiple = multiple;
     input.accept = accept;
     input.hidden = true;
     const done = (files: File[] | null) => {
@@ -37,6 +38,7 @@ export async function createBrowserStore(): Promise<ProjectStore> {
   const location = createMemoryLocation(disk, BROWSER_LOCATION, (folder, path, entry) => idb.write(folder, path, entry));
   const folders = () => [...disk.keys()].filter((name) => name !== USER_DATA).sort((a, b) => a.localeCompare(b, "ko"));
   let dirty = false;
+  const progressListeners = new Set<(progress: EpubProgress) => void>();
   window.addEventListener("beforeunload", (event) => {
     if (dirty) event.preventDefault();
   });
@@ -54,8 +56,17 @@ export async function createBrowserStore(): Promise<ProjectStore> {
     displayPath: (path) => (path ? `${BROWSER_LOCATION}/${path}` : BROWSER_LOCATION),
     async pickFolder(purpose) {
       // 새 책은 가상 위치 하나에만 만든다. 열기는 가상 폴더 목록에서 고른다.
-      if (purpose === "create") return "";
+      if (purpose !== "open") return "";
       return askBrowserFolder(folders());
+    },
+    async pickEpub() {
+      const file = (await pickFiles(".epub,application/epub+zip", false))?.[0];
+      if (!file) return null;
+      // 브라우저 모드의 위치는 가상 위치 하나뿐이다.
+      return { name: file.name, parent: "", size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) };
+    },
+    emitEpubProgress(progress) {
+      for (const listener of progressListeners) listener(progress);
     },
     async pickImages() {
       const files = await pickFiles("image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp");
@@ -74,7 +85,10 @@ export async function createBrowserStore(): Promise<ProjectStore> {
     async closeDecision() {},
     onCommand: noop,
     onCloseRequested: noop,
-    onEpubProgress: noop,
+    onEpubProgress(listener) {
+      progressListeners.add(listener);
+      return () => progressListeners.delete(listener);
+    },
   };
 }
 

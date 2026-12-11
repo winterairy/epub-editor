@@ -266,6 +266,7 @@ function memoryPlatform(disk: MemoryDisk, userData = new Map()) {
     displayPath: (path) => `가상/${path}`,
     pickFolder: async () => picked,
     pickImages: async () => images,
+    pickEpub: async () => null,
   };
   return { platform, pick: (path: string | null) => (picked = path), images: (value: typeof images) => (images = value), userData };
 }

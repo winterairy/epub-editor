@@ -8,7 +8,7 @@ import {
   type MenuItemConstructorOptions,
 } from "electron";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Command } from "../shared/commands";
 import { createBackend, type Backend } from "../core/backend";
 import { channelInputs, eventChannels, fail, type Channel } from "../shared/ipc";
@@ -145,11 +145,27 @@ function nodeBackend(): Backend {
     async pickFolder(purpose) {
       if (!mainWindow) return null;
       const result = await dialog.showOpenDialog(mainWindow, {
-        title: purpose === "create" ? "새 책을 만들 위치" : "프로젝트 폴더 열기",
-        buttonLabel: purpose === "create" ? "이 위치에 만들기" : "열기",
+        title: purpose === "create" ? "새 책을 만들 위치" : purpose === "epub-location" ? "프로젝트 폴더를 만들 위치" : "프로젝트 폴더 열기",
+        buttonLabel: purpose === "open" ? "열기" : "이 위치에 만들기",
         properties: ["openDirectory", "createDirectory"],
       });
       return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+    },
+    async pickEpub() {
+      if (!mainWindow) return null;
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: "EPUB 열기",
+        properties: ["openFile"],
+        filters: [{ name: "EPUB 전자책", extensions: ["epub"] }],
+      });
+      const path = result.canceled ? undefined : result.filePaths[0];
+      if (!path) return null;
+      const size = (await stat(path)).size;
+      // 원본은 읽기 전용으로 한 번만 읽는다(AC-14-04). 크기 검사는 core가 읽기 전에 한다.
+      return { name: basename(path), parent: dirname(path), size, read: async () => new Uint8Array(await readFile(path)) };
+    },
+    emitEpubProgress(progress) {
+      mainWindow?.webContents.send(eventChannels.epubProgress, progress);
     },
     async pickImages() {
       if (!mainWindow) return null;
