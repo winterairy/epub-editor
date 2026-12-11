@@ -24,6 +24,8 @@ export interface StoreRequests {
   closeProject(input: S): Promise<void>;
   /** 열린 프로젝트 폴더를 휴지통으로 보내고(브라우저 UI 모드는 지움) 최근 목록에서 지운 뒤 세션을 닫는다. */
   deleteProject(input: S): Promise<Result<{ displayPath: string }>>;
+  /** 주석 페이지 선택을 project.json에 바로 쓴다. null이면 앱이 찾게 둔다. */
+  setNotesPage(input: S & { path: string | null }): Promise<Result<null>>;
   save(input: SaveRequest): Promise<SaveResult>;
   readText(input: S & { path: string }): Promise<Result<ReadTextValue>>;
   readBytes(input: S & { ref: { kind: "file"; path: string } | { kind: "staged"; stageId: string } }): Promise<Result<{ bytes: Uint8Array; mediaType: string }>>;
@@ -59,6 +61,7 @@ export const channelMethods = {
   "project:openRecent": "openRecent",
   "project:close": "closeProject",
   "project:delete": "deleteProject",
+  "project:setNotesPage": "setNotesPage",
   "project:save": "save",
   "file:readText": "readText",
   "file:readBytes": "readBytes",

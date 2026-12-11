@@ -4,6 +4,8 @@ import { projectState } from "../state/project-state";
 import { reviewDemoState } from "../state/review-demo-state";
 import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
+import { AUTO_NOTES } from "../components/StudioDialogs";
+import { openNotesTidy } from "../connect/ConnectedNotesTidy";
 import { answerCloseRequest, deleteCurrentProject, openProjectFolder, showRecent, startNewBook } from "./open-book";
 import { richCheckFor } from "../lib/xhtml/rich-cache";
 import { richReasonText } from "./errors";
@@ -15,7 +17,7 @@ import { saveBook } from "./save";
 const workbench = () => workbenchState.getState();
 const project = () => projectState.getState();
 /** 열린 책이 있어야 하는 명령(AC-01-32). 책이 없으면 아무것도 하지 않는다. */
-const needsBook = new Set<Command>(["deleteProject", "save", "export", "settings", "rich", "code", "validate", "changes", "preview", "search"]);
+const needsBook = new Set<Command>(["tidyNotes", "deleteProject", "save", "export", "settings", "rich", "code", "validate", "changes", "preview", "search"]);
 
 export function runCommand(command: Command): void {
   const state = workbench();
@@ -32,7 +34,7 @@ export function runCommand(command: Command): void {
     state.openDialog(command, { title: book.title, author: book.author, language: book.language });
   } else if (command === "settings") {
     const book = project().book;
-    state.openDialog("settings", { title: book.title, author: book.author, language: book.language });
+    state.openDialog("settings", { title: book.title, author: book.author, language: book.language, notesPage: project().notesPage ?? AUTO_NOTES });
   } else if (command === "save") void saveBook();
   else if (command === "sidebar") state.toggleSidebar();
   else if (command === "panel") state.togglePanel();
@@ -57,6 +59,7 @@ export function runCommand(command: Command): void {
   } else if (command === "changes") state.openPanel("changes");
   else if (command === "quit") window.close();
   else if (command === "deleteProject") void deleteCurrentProject();
+  else if (command === "tidyNotes") openNotesTidy();
 }
 
 /** Alt만 눌렀다 떼거나 F10을 누르면 앱 메뉴의 첫 항목으로 포커스를 옮긴다(Windows 메뉴 관례). */

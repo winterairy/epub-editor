@@ -254,6 +254,10 @@ export function createBackend(platform: Platform): Backend {
         }
       return staged;
     },
+    async setNotesPage({ sessionId, path }) {
+      const open = session(sessionId);
+      return open ? open.session.setNotesPage(path) : stale();
+    },
     async trashMove({ sessionId, path, text, displayName }) {
       const open = session(sessionId);
       return open ? open.session.trashMove(path, text, displayName) : stale();

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { monaco } from "../../monaco";
+import { markNotes, monaco } from "../../monaco";
 import type { Doc } from "../../lib/documents";
 import { parseXhtml } from "../../lib/xhtml/check";
 
@@ -46,14 +46,20 @@ export function CodeEditor({ doc, onChange }: {
     });
     const model = instance.getModel();
     const html = doc.kind === "html";
-    if (html && model) markXmlError(model);
+    if (html && model) {
+      markXmlError(model);
+      markNotes(model);
+    }
     // 고친 뒤 500ms 동안 더 고치지 않으면 다시 검사한다(design.md 7.4).
     let timer: ReturnType<typeof setTimeout> | undefined;
     const subscription = instance.onDidChangeModelContent(() => {
       initial.current.onChange(instance.getValue());
       if (!html || !model) return;
       clearTimeout(timer);
-      timer = setTimeout(() => markXmlError(model), 500);
+      timer = setTimeout(() => {
+        markXmlError(model);
+        markNotes(model);
+      }, 500);
     });
     return () => {
       clearTimeout(timer);

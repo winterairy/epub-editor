@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import {
-  Bars3BottomLeftIcon, BoldIcon, CodeBracketIcon, ItalicIcon, LinkIcon, ListBulletIcon, TagIcon,
+  Bars3BottomLeftIcon, BoldIcon, ChatBubbleBottomCenterTextIcon, CodeBracketIcon, ItalicIcon, LinkIcon, ListBulletIcon, TagIcon,
   MinusIcon, NumberedListIcon, StrikethroughIcon, UnderlineIcon,
 } from "@heroicons/react/24/outline";
 import { IconButton } from "../IconButton";
@@ -12,6 +12,7 @@ import { applyAttrs, attrTarget, currentAttrs, type AttrTarget } from "../../lib
 import { applyLink, currentLink, removeLink, type LinkValues } from "../../lib/xhtml/link";
 import { AttrDialog } from "./AttrDialog";
 import { LinkDialog, type LinkTargets } from "./LinkDialog";
+import { NoteDialog, type NoteTools } from "./NoteDialog";
 
 const readFormatState = (editor: Editor) => ({
   bold: editor.isActive("bold"),
@@ -51,7 +52,13 @@ const formatGroups: FormatItem[][] = [
 ];
 
 // 일반 편집의 서식 도구 11개와 링크, 속성 달기. 누름 상태는 편집기의 선택 위치에서 읽는다.
-export function FormatToolbar({ editor, linkTargets }: { editor: Editor | null; linkTargets: LinkTargets }) {
+export function FormatToolbar({ editor, linkTargets, notes, onNotice }: {
+  editor: Editor | null;
+  linkTargets: LinkTargets;
+  notes: NoteTools;
+  /** 도구를 쓸 수 없을 때 이유를 알린다. */
+  onNotice: (text: string) => void;
+}) {
   const formatState = useEditorState({
     editor,
     selector: ({ editor }) => (editor ? readFormatState(editor) : null),
@@ -70,10 +77,27 @@ export function FormatToolbar({ editor, linkTargets }: { editor: Editor | null; 
     const target = attrTarget(editor);
     setAttr({ target, initial: currentAttrs(editor, target) });
   };
+  // 주석 달기 대화상자. 고른 글과 넣을 주석 페이지를 기억한다.
+  const [note, setNote] = useState<{ word: string; notesName: string | null } | null>(null);
+  const openNote = () => {
+    if (!editor) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) {
+      onNotice("주석을 달 단어를 먼저 고르세요.");
+      return;
+    }
+    const { reason, notesName } = notes.describe();
+    if (reason) {
+      onNotice(reason);
+      return;
+    }
+    setNote({ word: editor.state.doc.textBetween(from, to, " "), notesName });
+  };
   const checkId = (id: string, own: string) => (editor ? idProblem(editor.state.doc, id, own) : null);
   const close = () => {
     setLink(null);
     setAttr(null);
+    setNote(null);
     editor?.commands.focus();
   };
   // Ctrl+K: 편집 영역 안에서만 받는다(앱 메뉴 단축키가 아님). 편집기의 키 처리로 받아야 방금 누른 위치가 선택에 반영돼 있다.
@@ -128,6 +152,11 @@ export function FormatToolbar({ editor, linkTargets }: { editor: Editor | null; 
       <IconButton label="속성 달기 (id·class)" disabled={!editor} onMouseDown={(event) => event.preventDefault()} onClick={openAttr}>
         <TagIcon />
       </IconButton>
+      <IconButton label="주석 달기" disabled={!editor} onMouseDown={(event) => event.preventDefault()} onClick={openNote}>
+        <ChatBubbleBottomCenterTextIcon />
+      </IconButton>
+      <NoteDialog open={note !== null} word={note?.word ?? ""} notesName={note?.notesName ?? null} onClose={close}
+        onApply={(description) => { notes.add(description); setNote(null); }} />
       <LinkDialog open={link !== null} initial={link?.initial ?? null} targets={linkTargets} needsText={link?.needsText ?? false}
         idProblem={checkId} onClose={close}
         onApply={(values, text) => { if (editor) applyLink(editor, values, text); setLink(null); }}

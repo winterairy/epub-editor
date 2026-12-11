@@ -549,6 +549,26 @@ export class ProjectSession {
     return ok({ file, spineIndex: spineIndex === null ? null : reopened.ok ? reopened.value.model.spine.indexOf(target) : spineIndex, opfHash: await sha256(opfBytes) });
   }
 
+  /** 주석 페이지 선택을 project.json에 쓴다(바로 디스크에 반영). */
+  setNotesPage(path: string | null): Promise<Result<null>> {
+    return this.serial(async () => {
+      if (path) {
+        const problem = this.check(path);
+        if (problem) return { ok: false as const, error: problem };
+      }
+      try {
+        const current = await this.current();
+        const { notesPage: _old, ...rest } = current.projectFile ?? this.newProjectFile();
+        const next: ProjectFile = path ? { ...rest, notesPage: path } : rest;
+        await this.writeProject(next, current.projectFile !== null);
+        this.opened = { ...this.opened, projectFile: next, model: { ...this.opened.model, notesPage: path } };
+        return { ok: true as const, value: null };
+      } catch (error) {
+        return { ok: false as const, error: asError(error) };
+      }
+    });
+  }
+
   trashPurge(ids: string[] | "all"): Promise<Result<{ removed: string[] }>> {
     return this.serial(async () => {
       let current: Awaited<ReturnType<ProjectSession["current"]>>;

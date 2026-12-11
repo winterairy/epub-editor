@@ -22,6 +22,8 @@ type ProjectValues = {
   recoveryFailed: boolean;
   /** 편집기 밖에서 내용을 통째로 바꾼 횟수(열기, 복구). 편집기가 내용을 다시 넣는 신호다. */
   revision: number;
+  /** 책 설정에서 고른 주석 페이지. null이면 링크로 찾는다(commands/notes). */
+  notesPage: string | null;
 };
 
 type ProjectActions = {
@@ -35,6 +37,7 @@ type ProjectActions = {
   setRecent: (recent: RecentItem[]) => void;
   setBusy: (busy: boolean) => void;
   setRecoveryFailed: (failed: boolean) => void;
+  setNotesPage: (path: string | null) => void;
   /** 편집기 밖에서 docs의 글을 바꿨음을 알린다. */
   bumpRevision: () => void;
 };
@@ -60,11 +63,12 @@ export function createProjectState() {
     busy: false,
     recoveryFailed: false,
     revision: 0,
+    notesPage: null,
     load: (open, docs, trash) => {
       const book = { title: open.book.title, author: open.book.author, language: open.book.language };
       set((state) => ({ open, docs, trash, book, savedBook: book, recoveryFailed: false, revision: state.revision + 1 }));
     },
-    close: () => set({ open: null, docs: [], trash: [], book: emptyBook, savedBook: emptyBook, recoveryFailed: false }),
+    close: () => set({ open: null, docs: [], trash: [], book: emptyBook, savedBook: emptyBook, recoveryFailed: false, notesPage: null }),
     setDocs: (update) => set((state) => ({ docs: update(state.docs) })),
     setText: (id, text) => set((state) => ({ docs: state.docs.map((doc) => (doc.id === id && doc.text !== text ? { ...doc, text } : doc)) })),
     setBook: (book) => set({ book }),
@@ -73,6 +77,7 @@ export function createProjectState() {
     setRecent: (recent) => set({ recent }),
     setBusy: (busy) => set({ busy }),
     setRecoveryFailed: (recoveryFailed) => set({ recoveryFailed }),
+    setNotesPage: (notesPage) => set({ notesPage }),
     bumpRevision: () => set((state) => ({ revision: state.revision + 1 })),
   }));
 }

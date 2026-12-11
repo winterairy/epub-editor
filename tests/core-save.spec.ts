@@ -393,3 +393,25 @@ test("열린 프로젝트를 삭제하면 폴더를 휴지통으로 보내고 �
   // 닫힌 세션으로는 다시 지울 수 없다.
   expect((await backend.deleteProject({ sessionId: doomed.sessionId })).ok).toBe(false);
 });
+
+test("주석 페이지 선택을 project.json에 쓰고 다시 열면 돌려준다. 다른 저장이 지우지 않는다", async () => {
+  const disk: MemoryDisk = new Map();
+  const env = memoryPlatform(disk);
+  const backend = createBackend(env.platform);
+  env.pick("");
+  const token = (await backend.pickCreateLocation())!.locationToken;
+  const created = value(await backend.createProject({ discardUnsaved: false, title: "주석 책", locationToken: token }));
+  expect(created.notesPage).toBeNull();
+  const body = created.files.find((file) => file.role === "body")!.path;
+  value(await backend.setNotesPage({ sessionId: created.sessionId, path: body }));
+  expect((await backend.setNotesPage({ sessionId: created.sessionId, path: "../밖.xhtml" })).ok).toBe(false);
+  const read = value(await backend.readText({ sessionId: created.sessionId, path: body }));
+  value(await backend.save({ sessionId: created.sessionId, writes: [{ path: body, text: `${read.text}\n`, baseHash: read.hash }], creates: [] }));
+  const again = createBackend({ ...env.platform });
+  const state = await again.getState();
+  const reopened = value(await again.openRecent({ discardUnsaved: false, id: state.recent[0].id }));
+  expect(reopened.notesPage).toBe(body);
+  value(await again.setNotesPage({ sessionId: reopened.sessionId, path: null }));
+  const third = createBackend({ ...env.platform });
+  expect(value(await third.openRecent({ discardUnsaved: false, id: state.recent[0].id })).notesPage).toBeNull();
+});

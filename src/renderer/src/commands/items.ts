@@ -45,6 +45,18 @@ function newBody(name: string, inner: string, path: string): string {
   });
 }
 
+/** 주석 페이지(caption.xhtml)를 읽기 순서 맨 끝에 새로 만든다. 저장 전까지 메모리에만 있다. 만든 경로를 돌려준다. */
+export function addNotesPage(fileName: string): string {
+  const { docs } = project();
+  const folder = folderFor("html");
+  let path = joinPath(folder, fileName);
+  if (taken().has(path.toLowerCase())) path = nextPath(folder, fileName.replace(/\.xhtml$/, ""), ".xhtml", 1, 2);
+  const after = docs.filter((item) => item.role === "body").at(-1)?.id ?? null;
+  const doc: Doc = { id: path, name: "주석", kind: "html", role: "body", isNew: true, saved: "", insertAfter: after, text: newBody("주석", "<h1>주석</h1>", path) };
+  project().setDocs((current) => insertDoc(current, doc, after ?? undefined));
+  return path;
+}
+
 export function addDocument(kind: DocKind, afterId?: string, duplicate = false): void {
   const { open, docs } = project();
   if (!open) return;

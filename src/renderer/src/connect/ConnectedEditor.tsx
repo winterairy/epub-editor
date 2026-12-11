@@ -10,7 +10,8 @@ import { addDocument, ensureImage } from "../commands/items";
 import { isDirtyDoc, type Doc } from "../lib/documents";
 import { joinBody, splitBody, type BodyParts } from "../lib/xhtml-body";
 import { formatBlockReason } from "../lib/xhtml/check";
-import { setXhtmlFormatter } from "../monaco";
+import { setNoteChecker, setXhtmlFormatter } from "../monaco";
+import { missingNotes } from "../lib/notes";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
 import { cssReader, rememberRichOutput, richCheckFor } from "../lib/xhtml/rich-cache";
 import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
@@ -20,6 +21,8 @@ import { projectState, useProject } from "../state/project-state";
 import { useWorkbench, workbenchState } from "../state/workbench-state";
 import { useCodeOnly } from "./use-code-only";
 import type { LinkTargets } from "../components/editor/LinkDialog";
+import type { NoteTools } from "../components/editor/NoteDialog";
+import { addNote, createEntry, notesPagePath, noteTarget } from "../commands/notes";
 import { anchorsIn } from "../lib/xhtml/anchors";
 
 /** 본문 파일이 쓰는 이미지(img의 src)를 Blob URL로 읽어 둔다. */
@@ -86,6 +89,33 @@ export function ConnectedEditor({ children }: {
       return doc ? anchorsIn(doc.text) : [];
     },
   };
+  // 주석 달기(commands/notes). 주석 페이지 이름은 탐색기에 보이는 이름으로 알린다.
+  const notes: NoteTools = {
+    describe: () => {
+      if (!active) return { reason: "열린 파일이 없습니다.", notesName: null };
+      const { notes: path, reason } = noteTarget(active.id);
+      return { reason, notesName: path ? projectState.getState().docs.find((doc) => doc.id === path)?.name ?? path : null };
+    },
+    add: (description) => {
+      if (editor && active) addNote(editor, active.id, description);
+    },
+  };
+  // 코드 편집의 주석 검사: 주석 페이지에 항목이 없는 링크(lib/notes의 missingNotes).
+  setNoteChecker(active?.kind === "html" ? (text) => {
+    const notesPath = notesPagePath();
+    const notes = notesPath ? projectState.getState().docs.find((doc) => doc.id === notesPath) : undefined;
+    if (!notes || notes.id === active.id) return [];
+    const name = notes.name;
+    return missingNotes({ id: active.id, text }, { id: notes.id, text: notes.text }).map((missing) => ({
+      start: missing.anchor.start, end: missing.anchor.openEnd,
+      message: missing.anchor.id
+        ? `주석 페이지(${name})에 이 링크가 가리키는 항목(#${missing.fragment})이 없습니다.`
+        : `주석 페이지(${name})에 항목(#${missing.fragment})이 없습니다. 이 링크에 id를 달면 되돌아오는 링크와 함께 항목을 만들 수 있습니다.`,
+      fix: missing.anchor.id ? () => {
+        if (createEntry(missing)) workbenchState.getState().setNotice(`${name}에 #${missing.fragment} 항목을 만들었습니다. 설명을 채워 주세요.`);
+      } : null,
+    }));
+  } : null);
   // 코드 편집의 "문서 정렬": <body> 안쪽만 정렬한다. XML 오류나 공백의 뜻을 바꾸는 CSS가 있으면 정렬하지 않고 알린다(7.5).
   setXhtmlFormatter(active?.kind === "html" ? (text) => {
     const reason = formatBlockReason(text, active.id, cssReader(projectState.getState().docs));
@@ -139,6 +169,8 @@ export function ConnectedEditor({ children }: {
           previewOpen={previewOpen}
           editor={editor}
           linkTargets={linkTargets}
+          notes={notes}
+          onNotice={(text) => workbenchState.getState().setNotice(text)}
           resolveImage={resolveImage}
           onMode={runCommand}
           onPreview={() => runCommand("preview")}

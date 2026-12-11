@@ -98,7 +98,7 @@ CSS 파일은 코드 편집으로만 엽니다. 이미지 파일은 보기만 �
 | 편집 | 책 전체 검색 (Ctrl+Shift+F). 실행 취소·복사 등은 메뉴에 두지 않고 편집기의 키로 처리(D-20) |
 | 보기 | 일반 편집, 코드 편집, 사이드바 표시/숨기기 (Ctrl+B), 하단 패널 표시/숨기기 (Ctrl+J), 미리보기 표시/숨기기 |
 | 책 | 메타데이터·표지·목차(책 설정), 템플릿·스타일 |
-| 도구 | 책 검증, 변경 내용 확인 |
+| 도구 | 책 검증, 변경 내용 확인, 주석 정리… |
 | 도움말 | 사용 안내·앱 정보 |
 
 - 단축키는 renderer가 창 전체에서 먼저(캡처 단계) 받아 명령으로 보냅니다. 그래서 코드 편집기나 일반 편집기에 포커스가 있어도 앱 단축키가 먼저 처리됩니다.
@@ -404,6 +404,7 @@ export const projectFileSchema = z.object({
   displayNames: z.record(relPath, z.string().min(1).max(200)),
   trash: z.array(trashEntry).max(10000),
   order: z.array(z.string().min(3).max(1100)).max(20000).optional(),         // 휴지통 자리표까지 포함한 읽기 순서(5.5)
+  notesPage: relPath.optional(),                                              // 책 설정에서 고른 주석 페이지(2026-12-11 TASK-03)
 }).strict();
 ```
 
@@ -503,7 +504,7 @@ type ErrorCode =
 - `limit.max`는 `shared`의 한도 상수(6.2)와 같은 값입니다. 화면은 이 값으로 문구의 숫자를 만들고 한도를 따로 적어 두지 않습니다.
 - 한 파일이 여러 이유에 걸려도 오류는 하나입니다. 6.2의 검사 순서에서 먼저 걸린 것을 답합니다(한도는 `FILE_SIZE` → `ENTRY_COUNT` → `TOTAL_SIZE` → `ENTRY_SIZE`, 이름 충돌은 `DUPLICATE` → `CASE` → `FILE_AND_FOLDER` → `APP_DIR`). `paths`에는 그 이유에 해당하는 것만 넣습니다.
 
-#### 4.3 IPC 채널 (요청·응답 25개, 이벤트 2개)
+#### 4.3 IPC 채널 (요청·응답 26개, 이벤트 2개)
 
 모든 요청은 `ipcRenderer.invoke`입니다. `S`는 `{ sessionId: string }`을, `L`은 `{ discardUnsaved: boolean }`을 뜻합니다(`L`은 책을 여는 네 요청에 붙으며 뜻은 4.4). 기존 `workspace:load`, `workspace:save` 채널은 없앱니다.
 
@@ -534,6 +535,7 @@ type ErrorCode =
 | 23 | `epub:open` | `L & { epubToken; locationToken?; folderName?: string }` | `Result<ProjectSnapshot>` | F-12~F-16 | |
 | 24 | `epub:cancel` | 없음 | `void` | F-17, AC-14-25 | |
 | 25 | `project:delete` | `S` | `Result<{ displayPath }>` | 2026-12-11 사용자 요청 | 열린 프로젝트 폴더를 Windows 휴지통으로 보냄(`shell.trashItem`. 휴지통을 못 쓰면 실패를 알리고 영구 삭제로 바꾸지 않음). 복구본을 버리고 최근 목록에서 지운 뒤 세션을 닫음. 브라우저 UI 모드는 가상 폴더를 지움 |
+| 26 | `project:setNotesPage` | `S` + `path: string \| null` | `Result<null>` | 2026-12-11 TASK-03 | 책 설정에서 고른 주석 페이지를 `project.json`의 `notesPage`에 바로 씀(null이면 지움). 다시 열면 `ProjectSnapshot.notesPage`로 돌려줌 |
 | 이벤트 | `app:close-requested` (main→renderer) | 없음 | | F-04 | |
 | 이벤트 | `epub:progress` (main→renderer) | `{ phase: "inspect" \| "extract" \| "read"; done: number; total: number }` | | F-17 | |
 
@@ -798,6 +800,13 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 | 위에 없는 속성 (`on*` 이벤트 속성, 다른 이름공간 접두사가 붙은 속성, `xmlns` 등) | 차단 | 지원 표에 없으므로 7.4의 3단계에서 걸립니다(AC-04-12) |
 | 본문 밖 (XML 선언, DOCTYPE, `html` 속성, `head`) | 가능 | 2.6의 자르기로 바이트 그대로 |
 | 본문 안의 주석·CDATA·처리 지시문 (AC-04-13) | **차단** (D-13) | ProseMirror 파서가 버립니다. 보존하려면 전용 노드가 필요해 1단계 범위를 넘습니다 |
+
+**주석 달기(TASK-03, 2026-12-11 사용자 결정).** 주석은 본문의 단어와 주석 페이지의 항목이 서로를 가리키는 양방향 링크입니다(본문 `<a href="caption.xhtml#b01" id="a01">`, 주석 `<p><a href="part1.xhtml#a01" id="b01">단어</a>: 설명</p>`). `lib/notes.ts`가 XML 토큰으로 읽고 글자 위치로 끼워 넣어, 주석 페이지의 나머지는 그대로 둡니다.
+- 주석 페이지: 책 설정에서 고른 것(`project.json`의 `notesPage`), 없으면 다른 본문 페이지의 `#위치` 링크가 가장 많이 가리키고 자신도 본문 위치를 되가리키는 페이지. 그것도 없으면 주석 달기를 처음 쓸 때 `caption.xhtml`(제목 "주석")을 읽기 순서 끝에 새로 만듭니다.
+- 모양: 이미 있는 첫 항목에서 번호 접두어·자릿수(`a01`/`b01`), 단어 뒤 구분 기호(`: `), `epub:type`(`noteref`·`footnote`) 사용 여부를 읽습니다. 항목이 없으면 `a`/`b`, 두 자리, `: `, `epub:type` 없음.
+- 번호는 두 접두어로 쓰인 가장 큰 번호 다음이고 기존 번호는 바꾸지 않습니다. 항목은 되가리키는 본문 위치의 읽기 순서(페이지 순서, 페이지 안의 위치)에 맞는 자리에 넣습니다.
+- 코드 편집: 입력 중 자동으로 만들지 않습니다(덜 쓴 id로 잘못된 항목이 생기므로). 문법 검사와 함께 0.5초 뒤 주석 페이지에 없는 `#위치`를 가리키는 링크에 경고 밑줄을 긋고, 전구(Ctrl+.)의 "주석 페이지에 항목 만들기"로 만듭니다(설명은 빈칸). 링크에 `id`가 없으면 되돌아오는 링크를 만들 수 없어 안내만 합니다.
+- 주석 정리(도구 메뉴): 책 전체에서 항목이 없는 링크(기본 선택, 만들기)와 되가리키는 본문 위치가 사라진 항목(사용자가 골라 지우기)을 보여 줍니다.
 
 **링크 편집과 속성 달기(TASK-03, 2026-12-11).** 링크 버튼과 Ctrl+K(편집기의 키 처리로 받음)로 대화상자를 엽니다. 주소는 http, https, mailto와 스킴 없는 상대 경로만 받습니다. 책 안의 페이지를 고르면 그 파일의 `<body>`에서 `id`가 붙은 요소를 "위치"로 보여 줍니다(`lib/xhtml/anchors.ts`). 링크와 "속성 달기"는 `id`, `class`, `epub:type`을 같은 방식으로 씁니다: `xattrs`에서 그 값만 그 자리에서 바꾸고, 없던 값은 끝에 더하고, 빈 값은 지웁니다(`lib/xhtml/attrs.ts`). 새 링크는 `href`를 먼저 씁니다. 속성 달기는 글을 골랐으면 `span` 마크, 커서만 있으면 그 블록 노드에 달고, 암시적 문단에 달면 `<p>`로 씁니다(`lib/xhtml/element-attrs.ts`). 남는 속성이 없는 `span`은 풉니다. `id`는 XML 이름 규칙과 페이지 안의 중복을 검사합니다. 커서가 링크나 `span`의 바로 앞뒤에 닿아 있어도 그것으로 봅니다.
 

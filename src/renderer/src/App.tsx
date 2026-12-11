@@ -10,6 +10,7 @@ import { ConnectedBottomPanel } from "./connect/ConnectedBottomPanel";
 import { ConnectedDialogs } from "./connect/ConnectedDialogs";
 import { ConnectedEditor } from "./connect/ConnectedEditor";
 import { ConnectedEpubOpen } from "./connect/ConnectedEpubOpen";
+import { ConnectedNotesTidy } from "./connect/ConnectedNotesTidy";
 import { ConnectedPrompts } from "./connect/ConnectedPrompts";
 import { ConnectedSidebar } from "./connect/ConnectedSidebar";
 import { ConnectedStatusBar } from "./connect/ConnectedStatusBar";
@@ -44,6 +45,7 @@ export function App() {
         <ConnectedStatusBar />
         <ConnectedDialogs />
         <ConnectedEpubOpen />
+        <ConnectedNotesTidy />
         <ConnectedPrompts />
       </div>
     </TooltipProvider>

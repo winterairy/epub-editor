@@ -1,4 +1,7 @@
-import { StudioDialogs } from "../components/StudioDialogs";
+import { AUTO_NOTES, StudioDialogs } from "../components/StudioDialogs";
+import { errorText } from "../commands/errors";
+import type { Doc } from "../lib/documents";
+import { findNotesPage } from "../lib/notes";
 import { createFromDialog, openRecentItem } from "../commands/open-book";
 import { changedDocs } from "../lib/diff-docs";
 import { projectState, useProject } from "../state/project-state";
@@ -7,6 +10,31 @@ import { dialogReturnFocus, useWorkbench, workbenchState } from "../state/workbe
 import { projectStore } from "../store";
 
 const workbench = () => workbenchState.getState();
+
+/** 주석 페이지 선택지: 앱이 찾기(찾은 페이지 이름을 함께 보임)와 본문 페이지들. */
+function notesOptions(docs: Doc[]): { value: string; label: string }[] {
+  const pages = docs.filter((doc) => doc.role === "body");
+  const found = findNotesPage(pages.map((doc) => ({ id: doc.id, text: doc.text })));
+  const foundName = pages.find((doc) => doc.id === found)?.name;
+  return [
+    { value: AUTO_NOTES, label: foundName ? `앱이 찾기 (지금: ${foundName})` : "앱이 찾기 (없으면 caption.xhtml을 만듦)" },
+    ...pages.map((doc) => ({ value: doc.id, label: doc.name })),
+  ];
+}
+
+/** 주석 페이지 선택이 바뀌었으면 project.json에 바로 쓴다. */
+async function applyNotesPage(value: string | undefined): Promise<void> {
+  const { open, notesPage } = projectState.getState();
+  const path = !value || value === AUTO_NOTES ? null : value;
+  if (!open || path === notesPage) return;
+  const result = await projectStore().setNotesPage({ sessionId: open.sessionId, path });
+  if (projectState.getState().open?.sessionId !== open.sessionId) return;
+  if (!result.ok) {
+    workbench().setNotice(`주석 페이지 선택을 저장하지 못했습니다: ${errorText(result.error)}`);
+    return;
+  }
+  projectState.getState().setNotesPage(path);
+}
 
 // 대화상자에 열린 종류·입력값·최근 목록·내보내기 데모 상태를 잇는다.
 export function ConnectedDialogs() {
@@ -25,6 +53,7 @@ export function ConnectedDialogs() {
     <StudioDialogs
       kind={kind}
       draft={draft}
+      notesOptions={kind === "settings" ? notesOptions(docs) : []}
       locationHint={browser ? "브라우저 개발 모드: 브라우저 저장소의 가상 폴더에 만듭니다." : "책 만들기를 누르면 책 폴더를 만들 위치를 고릅니다."}
       recent={recent}
       busy={busy}
@@ -50,6 +79,7 @@ export function ConnectedDialogs() {
         projectState.getState().setBook({ title: draft.title.trim() || current.title, author: draft.author.trim(), language: draft.language });
         closeDialog();
         workbench().setNotice("책 정보를 바꿨습니다. 저장하면 책 정보 파일(OPF)에 반영됩니다.");
+        void applyNotesPage(draft.notesPage);
       }}
       onOpenRecent={(id) => void openRecentItem(id)}
       onImport={() => workbench().setNotice("DOCX 가져오기 화면 데모입니다. 파일은 읽지 않았습니다.")}

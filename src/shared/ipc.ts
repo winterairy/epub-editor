@@ -73,6 +73,8 @@ export type ProjectSnapshot = {
   trash: TrashEntry[];
   warnings: ProjectWarning[];
   recovery: { updatedAt: string; fileCount: number; changedOutside: string[] } | null;
+  /** 책 설정에서 고른 주석 페이지(project.json). 없으면 null. */
+  notesPage: string | null;
 };
 export type RecentItem = { id: string; title: string; displayPath: string; exists: boolean };
 export type StagedImage = { stageId: string; suggestedPath: string; displayName: string; mediaType: string; size: number };
@@ -121,6 +123,7 @@ export const channelInputs = {
   "project:close": z.object(S).strict(),
   // 열린 프로젝트 폴더를 휴지통으로 보낸다(2026-12-11 사용자 요청).
   "project:delete": z.object(S).strict(),
+  "project:setNotesPage": z.object({ ...S, path: relPath.nullable() }).strict(),
   "project:save": saveRequestSchema,
   "file:readText": z.object({ ...S, path: relPath }).strict(),
   "file:readBytes": z.object({ ...S, ref: z.discriminatedUnion("kind", [

@@ -1113,3 +1113,32 @@ dialog p {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+.note-description {
+  width: 100%;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: transparent;
+  padding: 6px 10px;
+  font: inherit;
+  resize: vertical;
+}
+/* 주석 정리 */
+.tidy-group {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.tidy-group legend {
+  font-size: 12px;
+  padding: 0 4px;
+}
+.tidy-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}

@@ -34,6 +34,8 @@ export const projectFileSchema = z.object({
   trash: z.array(trashEntrySchema).max(10000),
   // 휴지통 항목의 자리표까지 포함한 읽기 순서(core/trash-order). 자리표가 없으면 두지 않는다.
   order: z.array(z.string().min(3).max(1100)).max(20000).optional(),
+  // 책 설정에서 고른 주석 페이지. 없으면 앱이 링크로 찾는다(2026-12-11 TASK-03).
+  notesPage: relPath.optional(),
 }).strict();
 export type ProjectFile = z.infer<typeof projectFileSchema>;
 

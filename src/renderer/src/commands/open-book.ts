@@ -62,6 +62,7 @@ export async function applyOpened(result: Result<ProjectSnapshot> | null, failur
     { sessionId: snapshot.sessionId, displayPath: snapshot.displayPath, opfPath: snapshot.opfPath, book: snapshot.book, warnings: snapshot.warnings },
     docs, snapshot.trash,
   );
+  project().setNotesPage(snapshot.notesPage);
   const first = docs.find((doc) => doc.role === "body") ?? docs[0];
   // 처음 여는 파일은 미리보기 탭이다. 다른 파일을 누르면 이 탭이 바뀐다.
   workbench().setTabs(first ? [first.id] : [], first?.id ?? "", first?.id ?? null);

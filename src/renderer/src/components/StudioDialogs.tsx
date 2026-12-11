@@ -9,7 +9,9 @@ import { ChoiceSelect } from "./ChoiceSelect";
 import { RecentList } from "./workbench/StartScreen";
 
 export type DialogKind = "new" | "open" | "import" | "settings" | "export" | "help" | null;
-export type BookDraft = { title: string; author: string; language: string; template: string };
+export type BookDraft = { title: string; author: string; language: string; template: string; notesPage?: string };
+/** 책 설정의 주석 페이지 칸에서 "앱이 찾기"를 뜻하는 값. */
+export const AUTO_NOTES = "auto";
 const titles = { new: "새 책 만들기", open: "최근 프로젝트", import: "Word 원고 가져오기", settings: "책 설정", export: "EPUB/PDF 내보내기", help: "EPUB Studio 안내" };
 const descriptions = {
   new: "제목을 정하면 고른 위치에 책 프로젝트 폴더를 만듭니다.",
@@ -20,9 +22,11 @@ const descriptions = {
   help: "프로젝트 폴더에 책을 만들고 편집하는 전자책 작업실입니다.",
 };
 
-export function StudioDialogs({ kind, draft, locationHint, recent, busy, returnFocus, exportInfo, onChange, onFormatChange, onExport, onReviewChanges, onClose, onCreate, onApply, onOpenRecent, onImport }: {
+export function StudioDialogs({ kind, draft, notesOptions, locationHint, recent, busy, returnFocus, exportInfo, onChange, onFormatChange, onExport, onReviewChanges, onClose, onCreate, onApply, onOpenRecent, onImport }: {
   kind: DialogKind;
   draft: BookDraft;
+  /** 책 설정의 주석 페이지 선택지(첫 항목은 AUTO_NOTES). */
+  notesOptions: { value: string; label: string }[];
   // 새 책을 만들 위치 안내(Electron은 만들기를 누른 뒤 폴더를 고름).
   locationHint: string;
   recent: RecentItem[];
@@ -75,7 +79,11 @@ export function StudioDialogs({ kind, draft, locationHint, recent, busy, returnF
                   <Label htmlFor="book-language">언어</Label>
                   <ChoiceSelect id="book-language" label="언어" value={draft.language} onValueChange={(language) => onChange({ language })} options={languages} />
                 </div>
-                <p className="muted">표지와 목차의 세부 설정은 후속 구현됩니다.</p>
+                <div className="form-field">
+                  <Label htmlFor="book-notes">주석 페이지</Label>
+                  <ChoiceSelect id="book-notes" label="주석 페이지" value={draft.notesPage ?? AUTO_NOTES} onValueChange={(notesPage) => onChange({ notesPage })} options={notesOptions} />
+                </div>
+                <p className="muted">주석 페이지 선택은 적용하면 바로 저장됩니다. 표지와 목차의 세부 설정은 후속 구현됩니다.</p>
               </>
             )}
             <div className="dialog-actions">

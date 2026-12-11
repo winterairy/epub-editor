@@ -127,6 +127,7 @@ async function read(fs: FsPort): Promise<Result<OpenedProject>> {
       spine: [...spinePaths.keys()].filter((path) => entries.get(path)?.role === "body"),
       trash,
       warnings,
+      notesPage: projectFile?.notesPage ?? null,
     },
     projectFile,
     opf,

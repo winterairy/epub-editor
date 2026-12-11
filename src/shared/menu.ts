@@ -25,7 +25,7 @@ export const menu: { label: string; items: MenuItem[] }[] = [
     { label: "미리보기 표시/숨기기", command: "preview" },
   ] },
   { label: "책", items: [{ label: "메타데이터·표지·목차", command: "settings" }, { label: "템플릿·스타일", command: "templates" }] },
-  { label: "도구", items: [{ label: "책 검증 (데모)", command: "validate" }, { label: "변경 내용 확인", command: "changes" }] },
+  { label: "도구", items: [{ label: "책 검증 (데모)", command: "validate" }, { label: "변경 내용 확인", command: "changes" }, { label: "주석 정리…", command: "tidyNotes" }] },
   { label: "도움말", items: [{ label: "사용 안내·앱 정보", command: "help" }] },
 ];
 
