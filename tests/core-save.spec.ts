@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createBackend, type Platform } from "../src/core/backend";
+import { createBackend } from "../src/core/backend";
 import { createMemoryFs, createMemoryLocation, type MemoryDisk } from "../src/core/memory-fs";
+import { memoryPlatform } from "./fixtures";
 import { createProject, NEW_BOOK } from "../src/core/new-book";
 import { readOpf } from "../src/core/opf";
 import { addSpineRef, removeManifestItem, setBookInfo } from "../src/core/opf-edit";
@@ -249,30 +250,6 @@ test("휴지통 이동 중 OPF 쓰기가 실패하면 원래 상태로 되돌린
   expect(new Map([...files].map(([path, entry]) => [path, text(entry.bytes)]))).toEqual(before);
 });
 
-function memoryPlatform(disk: MemoryDisk, userData = new Map()) {
-  const location = createMemoryLocation(disk, "가상");
-  let picked: string | null = "";
-  let images: { name: string; bytes: Uint8Array }[] | null = null;
-  const platform: Platform = {
-    appVersion: "0.1.0",
-    caseInsensitive: true,
-    userData: createMemoryFs(userData, "사용자 데이터"),
-    async openFolder(path) {
-      const files = disk.get(path);
-      return files ? { fs: createMemoryFs(files, `가상/${path}`), realPath: path } : null;
-    },
-    location: () => location,
-    joinPath: (_parent, name) => name,
-    displayPath: (path) => `가상/${path}`,
-    pickFolder: async () => picked,
-    pickImages: async () => images,
-    pickEpub: async () => null,
-    async trashFolder(path) {
-      disk.delete(path);
-    },
-  };
-  return { platform, pick: (path: string | null) => (picked = path), images: (value: typeof images) => (images = value), userData };
-}
 
 test("책을 만들면 최근 목록 맨 위에 오고, 다시 켜면 마지막 책을 안다 (AC-01-27, 33)", async () => {
   const disk: MemoryDisk = new Map();

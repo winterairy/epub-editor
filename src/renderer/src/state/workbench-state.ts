@@ -7,7 +7,7 @@ import type { Panel } from "../components/panel/BottomPanel";
 // 배치(크기·표시 여부)는 책이 바뀌어도 남는다. 책의 내용은 여기에 두지 않는다.
 
 export type { Panel };
-export type EditMode = "rich" | "code";
+type EditMode = "rich" | "code";
 
 export const SIDEBAR_WIDTH = { min: 180, max: 360 } as const;
 export const PANEL_HEIGHT = { min: 120, max: 400 } as const;
@@ -73,7 +73,7 @@ type WorkbenchActions = {
   setNotice: (notice: string) => void;
 };
 
-export type WorkbenchState = WorkbenchValues & WorkbenchActions;
+type WorkbenchState = WorkbenchValues & WorkbenchActions;
 
 // 대화상자를 닫은 뒤 포커스를 돌려줄 요소. 상태 값이 아니라 이 파일의 변수다(13.3.2).
 export const dialogReturnFocus: { current: HTMLElement | null } = { current: null };
@@ -98,7 +98,7 @@ function writeSizes(state: WorkbenchValues) {
   }
 }
 
-export function createWorkbenchState() {
+function createWorkbenchState() {
   const state = createStore<WorkbenchState>()((set) => ({
     activity: "explorer",
     sidebarOpen: true,

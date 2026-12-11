@@ -2,7 +2,7 @@ import type { Command } from "./commands";
 
 // 앱 메뉴와 단축키의 유일한 정의. Electron과 브라우저 UI 모드 모두 앱 안쪽 메뉴로 그린다(네이티브 메뉴는 쓰지 않음).
 
-export type MenuItem = { label: string; command: Command; shortcut?: string; desktopOnly?: boolean; separatorBefore?: boolean };
+type MenuItem = { label: string; command: Command; shortcut?: string; desktopOnly?: boolean; separatorBefore?: boolean };
 
 export const menu: { label: string; items: MenuItem[] }[] = [
   { label: "파일", items: [

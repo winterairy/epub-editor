@@ -1,12 +1,12 @@
 // 일반 편집 지원 표(F-23, D-13, design.md 7.3). 표본 결과로 등급을 옮기게 되면 이 표만 고친다.
 
 /** 서식 도구로 만들고 바꿀 수 있는 요소. */
-export const EDIT_ELEMENTS = new Set([
+const EDIT_ELEMENTS = new Set([
   "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "hr", "br",
   "strong", "b", "em", "i", "u", "s", "code", "pre",
 ]);
 /** 만들 수는 없지만 있어도 일반 편집을 막지 않는 요소. 요소·중첩·속성을 그대로 둔다. */
-export const PRESERVE_ELEMENTS = new Set([
+const PRESERVE_ELEMENTS = new Set([
   "div", "section", "article", "aside", "header", "footer", "figure", "figcaption",
   "span", "img", "a", "sup", "sub", "small",
 ]);

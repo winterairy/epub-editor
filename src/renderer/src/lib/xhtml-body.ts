@@ -1,5 +1,5 @@
 // 본문 파일(XHTML 문서 전체)에서 <body> 안쪽만 떼어 일반 편집에 넘기고, 편집 결과를 원래 문서에 되돌려 넣는다.
-// <body> 밖(XML 선언, DOCTYPE, head)은 글자 그대로 둔다. 분리·판별·보존의 완성은 TASK-04(design.md 7절).
+// <body> 밖(XML 선언, DOCTYPE, head)은 글자 그대로 둔다(design.md 7.1).
 
 import { formatXhtml } from "./xhtml/format-xhtml";
 

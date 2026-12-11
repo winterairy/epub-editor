@@ -1,28 +1,19 @@
 import { test, expect, type Page } from "@playwright/test";
-import { strToU8, zipSync } from "fflate";
-import { createBook } from "./helpers";
+import { makeEpub } from "./fixtures";
+import { createBook, openEpub } from "./helpers";
 
 // 코드 편집(TASK-04 단위 12, design.md 7.5·7.8): 문법 오류 표시, 문서 정렬, 읽기 순서 밖 문서. 브라우저 UI 모드.
 
 const xhtml = (body: string) =>
   `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n<title>t</title>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 const OPF = `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:code</dc:identifier><dc:title>코드 시험</dc:title><dc:language>ko</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="poem" href="poem.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="poem"/></spine></package>`;
-const epub = () => Buffer.from(zipSync({
-  mimetype: [strToU8("application/epub+zip"), { level: 0 }],
-  "META-INF/container.xml": strToU8(`<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`),
-  "OEBPS/content.opf": strToU8(OPF),
-  "OEBPS/a.xhtml": strToU8(xhtml(`<div class="box"><h1>제목</h1><p>첫 <b>문장</b></p></div>`)),
-  "OEBPS/poem.xhtml": strToU8(xhtml(`<div style="white-space: pre-wrap"><p>시  한 줄</p></div>`)),
-}));
+const epub = () => makeEpub({
+  "OEBPS/content.opf": OPF,
+  "OEBPS/a.xhtml": xhtml(`<div class="box"><h1>제목</h1><p>첫 <b>문장</b></p></div>`),
+  "OEBPS/poem.xhtml": xhtml(`<div style="white-space: pre-wrap"><p>시  한 줄</p></div>`),
+});
 
-async function openBook(page: Page) {
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("main", { name: "시작 화면" }).getByRole("button", { name: "EPUB 열기", exact: true }).click();
-  await (await chooser).setFiles({ name: "코드 시험.epub", mimeType: "application/epub+zip", buffer: epub() });
-  await page.getByRole("dialog", { name: "EPUB 열기" }).getByRole("button", { name: "열기", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "본문 편집" })).toContainText("첫 문장");
-}
+const openBook = (page: Page) => openEpub(page, "코드 시험.epub", epub(), "첫 문장");
 const lines = (page: Page) => page.locator(".monaco-editor .view-lines .view-line");
 const errorMark = (page: Page) => page.locator(".monaco-editor .squiggly-error");
 

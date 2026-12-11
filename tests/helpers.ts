@@ -34,3 +34,13 @@ export async function deleteItem(page: Page, name: string, label = "페이지") 
   await page.getByRole("alertdialog").getByRole("button", { name: "삭제", exact: true }).click();
   await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
 }
+
+/** 시작 화면의 "EPUB 열기"로 buffer를 골라 연다. 첫 본문에 expectText가 보일 때까지 기다린다. */
+export async function openEpub(page: Page, name: string, buffer: Buffer, expectText: string) {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("main", { name: "시작 화면" }).getByRole("button", { name: "EPUB 열기", exact: true }).click();
+  await (await chooser).setFiles({ name, mimeType: "application/epub+zip", buffer });
+  await page.getByRole("dialog", { name: "EPUB 열기" }).getByRole("button", { name: "열기", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "본문 편집" })).toContainText(expectText);
+}

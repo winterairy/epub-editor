@@ -12,7 +12,7 @@ import { joinBody, splitBody, type BodyParts } from "../lib/xhtml-body";
 import { formatBlockReason } from "../lib/xhtml/check";
 import { setXhtmlFormatter } from "../monaco";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
-import { richCheckFor } from "../lib/xhtml/rich-cache";
+import { cssReader, richCheckFor } from "../lib/xhtml/rich-cache";
 import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
 import { resolveHref } from "../../../shared/paths";
 import { decodeEntities } from "../../../shared/xml-scan";
@@ -75,7 +75,7 @@ export function ConnectedEditor({ children }: {
   setImageResolver(resolveImage);
   // 코드 편집의 "문서 정렬": <body> 안쪽만 정렬한다. XML 오류나 공백의 뜻을 바꾸는 CSS가 있으면 정렬하지 않고 알린다(7.5).
   setXhtmlFormatter(active?.kind === "html" ? (text) => {
-    const reason = formatBlockReason(text, active.id, (path) => projectState.getState().docs.find((doc) => doc.id === path && doc.kind === "css")?.text);
+    const reason = formatBlockReason(text, active.id, cssReader(projectState.getState().docs));
     if (reason) {
       workbenchState.getState().setNotice(`문서 정렬을 하지 않았습니다. ${richReasonText(reason)}`);
       return null;

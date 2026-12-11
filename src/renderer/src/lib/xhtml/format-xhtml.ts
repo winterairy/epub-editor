@@ -1,14 +1,14 @@
+import { BLOCK_ELEMENTS } from "../../../../shared/rich-support";
 import { scanXml, type XmlToken } from "../../../../shared/xml-scan";
 
 // 줄 정렬(design.md 7.5, AC-04-27). 블록 태그 사이와 블록의 양 끝에서만 공백을 넣거나 뺀다.
 // 글 안의 공백과 줄바꿈, 태그, 속성, 순서는 바꾸지 않는다. 두 번 돌려도 결과가 같다.
 // XML 규칙만 쓴다: />로 끝나면 빈 요소, 아니면 닫는 태그가 있다. 이름은 대소문자를 구분하고 접두사 붙은 요소는 인라인으로 본다.
 
+/** 줄을 나누는 요소: 일반 편집의 블록 요소, 문서 머리, 코드 편집 전용 파일에 흔한 블록(표·목록·nav 등). */
 const BLOCKS = new Set([
-  "address", "article", "aside", "blockquote", "body", "dd", "details", "div", "dl", "dt",
-  "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr",
-  "html", "li", "link", "main", "meta", "nav", "ol", "p", "pre", "script", "section", "style",
-  "summary", "table", "tbody", "td", "textarea", "tfoot", "th", "thead", "title", "tr", "ul",
+  ...BLOCK_ELEMENTS, "html", "head", "title", "meta", "link", "script", "style",
+  "address", "dd", "details", "dl", "dt", "main", "nav", "summary", "table", "tbody", "td", "textarea", "tfoot", "th", "thead", "tr",
 ]);
 /** 안쪽 공백이 뜻을 가지므로 통째로 두는 요소. xml:space="preserve"가 붙은 요소도 같다. */
 const RAW = new Set(["pre", "script", "style", "textarea"]);

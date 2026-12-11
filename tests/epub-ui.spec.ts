@@ -1,17 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { strToU8, zipSync } from "fflate";
+import { makeEpub } from "./fixtures";
 
 // EPUB 열기 화면(ui-project-storage.md S4). 브라우저 UI 모드에서 파일 선택을 흉내 낸다.
 
-const CONTAINER = `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`;
 const OPF = `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:ui</dc:identifier><dc:title>여름 산문집</dc:title><dc:language>ko</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`;
 const CHAPTER = `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>1</title></head><body><p>여름의 첫 문장</p></body></html>`;
-const epub = () => Buffer.from(zipSync({
-  mimetype: [strToU8("application/epub+zip"), { level: 0 }],
-  "META-INF/container.xml": strToU8(CONTAINER),
-  "OEBPS/content.opf": strToU8(OPF),
-  "OEBPS/ch1.xhtml": strToU8(CHAPTER),
-}));
+const epub = () => makeEpub({ "OEBPS/content.opf": OPF, "OEBPS/ch1.xhtml": CHAPTER });
 
 async function chooseEpub(page: Page, trigger: () => Promise<unknown>, name: string, buffer: Buffer) {
   const chooser = page.waitForEvent("filechooser");

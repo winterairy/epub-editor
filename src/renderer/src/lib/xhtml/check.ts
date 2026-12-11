@@ -3,14 +3,14 @@ import { resolveHref } from "../../../../shared/paths";
 import { BLOCK_ELEMENTS, isAllowedAttribute, isRichElement } from "../../../../shared/rich-support";
 import { scanXml, type XmlToken } from "../../../../shared/xml-scan";
 import { joinBody, splitBody, type BodyParts } from "../xhtml-body";
-import { bodyToDoc, docToXhtml } from "./rich-doc";
+import { bodyToDoc, docToXhtml, XHTML_NS } from "./rich-doc";
 
 // 일반 편집 가능 여부 판별(F-21, design.md 7.4). 앞 단계가 실패하면 뒤는 하지 않는다.
 // 마지막 단계는 실제로 한 번 왕복시켜 비교한다. 그래서 스키마에 빈틈이 있어도 결과는 내용 손실이 아니라 차단이다(7.1의 3).
 
-export type ReasonCode = "XML_ERROR" | "NO_BODY" | "BLOCKED_ELEMENT" | "BLOCKED_ATTRIBUTE" | "BLOCKED_NODE" | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH" | "OUTSIDE_SPINE";
+type ReasonCode = "XML_ERROR" | "NO_BODY" | "BLOCKED_ELEMENT" | "BLOCKED_ATTRIBUTE" | "BLOCKED_NODE" | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH" | "OUTSIDE_SPINE";
 export type Reason = { code: ReasonCode; line: number | null; column: number | null; name?: string; path?: string; detail?: string };
-export type CssFile = { path: string; text: string };
+type CssFile = { path: string; text: string };
 export type RichCheck =
   | { ok: true; doc: PMNode; parts: BodyParts; /** 편집하지 않았을 때의 직렬화 결과(R0, 7.6). */ baseline: string }
   | { ok: false; reasons: Reason[] };
@@ -34,7 +34,7 @@ export function parseXhtml(text: string): { doc: Document } | { error: Reason } 
 }
 
 /** 본문 파일의 <head>가 연결한 스타일시트의 프로젝트 기준 경로. */
-export function linkedCss(path: string, doc: Document): string[] {
+function linkedCss(path: string, doc: Document): string[] {
   return Array.from(doc.getElementsByTagName("link"))
     .filter((link) => /(^|\s)stylesheet(\s|$)/i.test(link.getAttribute("rel") ?? ""))
     .map((link) => resolveHref(path, link.getAttribute("href") ?? ""))
@@ -84,8 +84,8 @@ function checkSheet(css: string, body: Element): { property: "white-space" | "di
       if (body.matches(rule.selectorText)) matched.push(body);
     } catch {
       // 해석하지 못하는 선택자(리더 전용 문법 등)는 안전한 쪽으로 막는다.
-      if (PRESERVED_SPACE.test(rule.style.getPropertyValue("white-space")) || rule.style.getPropertyValue("display").startsWith("inline"))
-        return { property: PRESERVED_SPACE.test(rule.style.getPropertyValue("white-space")) ? "white-space" : "display", selector: rule.selectorText };
+      if (PRESERVED_SPACE.test(rule.style.getPropertyValue("white-space"))) return { property: "white-space", selector: rule.selectorText };
+      if (rule.style.getPropertyValue("display").startsWith("inline")) return { property: "display", selector: rule.selectorText };
       continue;
     }
     for (const element of matched) {
@@ -160,7 +160,7 @@ function prepare(text: string, path: string, readCss: (path: string) => string |
     return css === undefined ? [] : [{ path: cssPath, text: css }];
   });
   const parts = splitBody(text);
-  const body = parsed.doc.getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "body")[0];
+  const body = parsed.doc.getElementsByTagNameNS(XHTML_NS, "body")[0];
   if (!parts || !body) return { code: "NO_BODY", line: null, column: null };
   const scanned = scanXml(text);
   if ("error" in scanned) return { code: "XML_ERROR", line: null, column: null, detail: scanned.error.message };
@@ -183,7 +183,7 @@ function whitespaceReason({ text, doc, body, cssFiles, startOf }: Prepared): Rea
     if (hit === "UNREADABLE") continue;
     if (hit) return { code: "WHITESPACE_CSS", ...rulePosition(file.text, hit.selector), name: hit.property, detail: "LINKED_CSS", path: file.path };
   }
-  for (const style of Array.from(doc.getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "style"))) {
+  for (const style of Array.from(doc.getElementsByTagNameNS(XHTML_NS, "style"))) {
     const hit = checkSheet(style.textContent ?? "", body);
     if (hit && hit !== "UNREADABLE") {
       const at = text.indexOf("<style");
@@ -246,7 +246,7 @@ export function checkRichEditable(text: string, path = "", readCss: (path: strin
   } catch {
     return fail({ code: "ROUNDTRIP_MISMATCH", line: null, column: null });
   }
-  const other = rewritten.getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "body")[0];
+  const other = rewritten.getElementsByTagNameNS(XHTML_NS, "body")[0];
   const diff = other ? firstDifference(body, other) : body;
   if (diff) {
     // 서식 요소가 span 등을 감싸 순서가 바뀐 경우.

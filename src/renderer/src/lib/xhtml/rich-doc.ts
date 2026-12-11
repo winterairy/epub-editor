@@ -7,7 +7,7 @@ import { IMPLICIT_ATTR, richExtensions, type XAttrs } from "./schema";
 
 export const XHTML_NS = "http://www.w3.org/1999/xhtml";
 let cachedSchema: Schema | null = null;
-export const richSchema = () => (cachedSchema ??= getSchema(richExtensions()));
+const richSchema = () => (cachedSchema ??= getSchema(richExtensions()));
 
 /** 블록을 담는 요소. 바로 아래의 글·인라인 요소 묶음을 암시적 문단으로 감싼다. */
 const WRAPS = new Set(["body", "li", "blockquote", ...CONTAINER_ELEMENTS]);

@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync, strToU8 } from "fflate";
-import { createBackend, type PickedEpub, type Platform } from "../src/core/backend";
+import { strToU8 } from "fflate";
+import { createBackend } from "../src/core/backend";
 import { inspectEpub } from "../src/core/epub-inspect";
-import { createMemoryFs, createMemoryLocation, type MemoryDisk } from "../src/core/memory-fs";
+import { CONTAINER, memoryPlatform, zipEpub, type EpubFiles } from "./fixtures";
 import { recoveryKey } from "../src/core/recovery";
 import { extractEpub } from "../src/core/epub-open";
 import { readZipDirectory } from "../src/core/zip-read";
@@ -15,10 +15,6 @@ import type { AppError, Result } from "../src/shared/ipc";
 
 // design.md 6절(EPUB 열기), 개발 단위 11. AC-14-01~13, 16~28, 30, 31과 D-19.
 
-const CONTAINER = `<?xml version="1.0"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
-</container>`;
 const opf = (extraManifest = "") => `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -33,21 +29,14 @@ const opf = (extraManifest = "") => `<?xml version="1.0" encoding="utf-8"?>
 const CHAPTER = `<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>1</title></head><body><p class="a">첫 장</p></body></html>`;
 
-type Files = Record<string, string | Uint8Array>;
-const baseFiles = (): Files => ({
+const baseFiles = (): EpubFiles => ({
   mimetype: "application/epub+zip",
   "META-INF/container.xml": CONTAINER,
   "OEBPS/content.opf": opf(),
   "OEBPS/text/ch1.xhtml": CHAPTER,
   "OEBPS/styles/book.css": "p { margin: 0; }\n",
 });
-/** 순서를 지키는 EPUB. mimetype은 저장(압축 안 함)으로 둔다. */
-function makeEpub(files: Files = baseFiles()): Uint8Array {
-  const entries: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
-  for (const [path, value] of Object.entries(files))
-    entries[path] = [typeof value === "string" ? strToU8(value) : value, { level: path === "mimetype" ? 0 : 6 }];
-  return zipSync(entries);
-}
+const makeEpub = (files: EpubFiles = baseFiles()) => zipEpub(files);
 
 /** 중앙 디렉터리 항목 위치들(바이트를 고쳐 손상·위조를 만드는 데 쓴다). */
 function centralOffsets(bytes: Uint8Array): number[] {
@@ -84,30 +73,6 @@ const error = (result: Result<unknown> | null): AppError => {
   return result.error;
 };
 
-function memoryPlatform(disk: MemoryDisk = new Map(), userData = new Map()) {
-  const location = createMemoryLocation(disk, "가상");
-  let picked: PickedEpub | null = null;
-  let reads = 0;
-  const platform: Platform = {
-    appVersion: "0.1.0",
-    caseInsensitive: true,
-    userData: createMemoryFs(userData, "사용자 데이터"),
-    async openFolder(path) {
-      const files = disk.get(path);
-      return files ? { fs: createMemoryFs(files, `가상/${path}`), realPath: path } : null;
-    },
-    location: () => location,
-    joinPath: (_parent, name) => name,
-    displayPath: (path) => `가상/${path}`,
-    pickFolder: async () => "",
-    pickImages: async () => null,
-    pickEpub: async () => picked,
-    trashFolder: async (path: string) => void disk.delete(path),
-  };
-  const pickEpub = (bytes: Uint8Array, name = "옛 이야기.epub", size = bytes.length) =>
-    (picked = { name, parent: "", size, read: async () => (reads++, bytes) });
-  return { platform, disk, userData, pickEpub, reads: () => reads };
-}
 
 /** EPUB을 고른 상태까지 만든다. open으로 epub:open을 부른다. */
 async function pickWith(bytes: Uint8Array, options: { env?: ReturnType<typeof memoryPlatform>; name?: string; size?: number } = {}) {
@@ -200,7 +165,7 @@ test("한도를 넘으면 어느 한도인지와 값을 알리고 풀지 않는�
   const big = patchEntry(makeEpub(), "OEBPS/styles/book.css", (view, at) => view.setUint32(at + 24, 600 * 1024 ** 2, true));
   expect(await openError(big)).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_SIZE", paths: ["OEBPS/styles/book.css"] });
 
-  const many: Files = baseFiles();
+  const many: EpubFiles = baseFiles();
   for (let i = 0; i < 10_000; i++) many[`OEBPS/x/${i}.txt`] = "";
   expect(await openError(makeEpub(many))).toMatchObject({ code: "EPUB_LIMIT", detail: "ENTRY_COUNT", limit: { max: 10_000 } });
 });
@@ -222,7 +187,7 @@ test("위험하거나 겹치는 이름은 문제 파일 이름과 함께 거부�
 });
 
 test("막지 않는 문제는 경고로 알린다 (AC-14-22)", async () => {
-  const reordered: Files = {
+  const reordered: EpubFiles = {
     "META-INF/container.xml": CONTAINER, ...baseFiles(), mimetype: "text/plain",
     "OEBPS/content.opf": opf('\n    <item id="gone" href="text/없음.xhtml" media-type="application/xhtml+xml"/>'),
   };

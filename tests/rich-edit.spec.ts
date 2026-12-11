@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { strToU8, zipSync } from "fflate";
+import { makeEpub } from "./fixtures";
+import { openEpub } from "./helpers";
 
 // 남이 만든 EPUB의 본문을 일반 편집으로 고칠 때의 보존과 차단(TASK-04, design.md 7절). 브라우저 UI 모드.
 
@@ -9,24 +10,15 @@ const xhtml = (body: string) =>
 const COVER = xhtml(`<h1 class="hidden" epub:type="title">표지</h1>\n<div style="margin:0"><img alt="cover" src="../Images/cover.png"/></div>\n<p class="lead">첫 <b>문장</b></p>`);
 const TABLE = xhtml(`<p>표가 있는 쪽</p>\n<table><tr><td>칸</td></tr></table>`);
 const OPF = `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:rich</dc:identifier><dc:title>보존 시험</dc:title><dc:language>ko</dc:language></metadata><manifest><item id="c1" href="Text/cover.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="Text/table.xhtml" media-type="application/xhtml+xml"/><item id="css" href="Styles/book.css" media-type="text/css"/><item id="img" href="Images/cover.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`;
-const epub = () => Buffer.from(zipSync({
-  mimetype: [strToU8("application/epub+zip"), { level: 0 }],
-  "META-INF/container.xml": strToU8(`<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`),
-  "OEBPS/content.opf": strToU8(OPF),
-  "OEBPS/Text/cover.xhtml": strToU8(COVER),
-  "OEBPS/Text/table.xhtml": strToU8(TABLE),
-  "OEBPS/Styles/book.css": strToU8(".lead { color: gray }"),
+const epub = () => makeEpub({
+  "OEBPS/content.opf": OPF,
+  "OEBPS/Text/cover.xhtml": COVER,
+  "OEBPS/Text/table.xhtml": TABLE,
+  "OEBPS/Styles/book.css": ".lead { color: gray }",
   "OEBPS/Images/cover.png": PNG,
-}));
+});
 
-async function openBook(page: Page) {
-  await page.goto("/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("main", { name: "시작 화면" }).getByRole("button", { name: "EPUB 열기", exact: true }).click();
-  await (await chooser).setFiles({ name: "보존 시험.epub", mimeType: "application/epub+zip", buffer: epub() });
-  await page.getByRole("dialog", { name: "EPUB 열기" }).getByRole("button", { name: "열기", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "본문 편집" })).toContainText("첫 문장");
-}
+const openBook = (page: Page) => openEpub(page, "보존 시험.epub", epub(), "첫 문장");
 const codeText = (page: Page) => page.locator(".monaco-editor .view-lines").innerText();
 const dirtyTabs = (page: Page) => page.getByRole("tab").filter({ hasText: "●" });
 
