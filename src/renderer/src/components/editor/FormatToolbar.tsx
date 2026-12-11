@@ -1,11 +1,14 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import {
-  Bars3BottomLeftIcon, BoldIcon, CodeBracketIcon, ItalicIcon, ListBulletIcon,
+  Bars3BottomLeftIcon, BoldIcon, CodeBracketIcon, ItalicIcon, LinkIcon, ListBulletIcon,
   MinusIcon, NumberedListIcon, StrikethroughIcon, UnderlineIcon,
 } from "@heroicons/react/24/outline";
 import { IconButton } from "../IconButton";
+import { applyLink, currentLinkHref, removeLink } from "../../lib/xhtml/link";
+import { LinkDialog, type LinkTarget } from "./LinkDialog";
 
 const readFormatState = (editor: Editor) => ({
   bold: editor.isActive("bold"),
@@ -18,6 +21,7 @@ const readFormatState = (editor: Editor) => ({
   bulletList: editor.isActive("bulletList"),
   orderedList: editor.isActive("orderedList"),
   blockquote: editor.isActive("blockquote"),
+  link: currentLinkHref(editor) !== null,
 });
 type FormatItem = {
   label: string;
@@ -43,12 +47,40 @@ const formatGroups: FormatItem[][] = [
   ],
 ];
 
-// 일반 편집의 서식 도구 11개. 누름 상태는 편집기의 선택 위치에서 읽는다.
-export function FormatToolbar({ editor }: { editor: Editor | null }) {
+// 일반 편집의 서식 도구 12개(링크 포함). 누름 상태는 편집기의 선택 위치에서 읽는다.
+export function FormatToolbar({ editor, linkPages }: { editor: Editor | null; linkPages: LinkTarget[] }) {
   const formatState = useEditorState({
     editor,
     selector: ({ editor }) => (editor ? readFormatState(editor) : null),
   });
+  // 링크 대화상자. 열 때의 링크 주소(새 링크면 null)와 고른 글이 없는지를 기억한다.
+  const [link, setLink] = useState<{ href: string | null; needsText: boolean } | null>(null);
+  const openLink = () => {
+    if (!editor) return;
+    const href = currentLinkHref(editor);
+    setLink({ href, needsText: href === null && editor.state.selection.empty });
+  };
+  // Ctrl+K: 편집 영역 안에서만 받는다(앱 메뉴 단축키가 아님). 편집기의 키 처리로 받아야 방금 누른 위치가 선택에 반영돼 있다.
+  const openLinkRef = useRef(openLink);
+  openLinkRef.current = openLink;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const key = new PluginKey("linkShortcut");
+    editor.registerPlugin(new Plugin({
+      key,
+      props: {
+        handleKeyDown: (_view, event) => {
+          if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") return false;
+          event.preventDefault();
+          openLinkRef.current();
+          return true;
+        },
+      },
+    }));
+    return () => {
+      if (!editor.isDestroyed) editor.unregisterPlugin(key);
+    };
+  }, [editor]);
   return (
     <div className="format-toolbar">
       {formatGroups.map((group, index) => (
@@ -72,6 +104,15 @@ export function FormatToolbar({ editor }: { editor: Editor | null }) {
           ))}
         </Fragment>
       ))}
+      <span className="divider" />
+      <IconButton label="링크 (Ctrl+K)" aria-pressed={Boolean(formatState?.link)} disabled={!editor}
+        onMouseDown={(event) => event.preventDefault()} onClick={openLink}>
+        <LinkIcon />
+      </IconButton>
+      <LinkDialog open={link !== null} href={link?.href ?? null} pages={linkPages} needsText={link?.needsText ?? false}
+        onClose={() => { setLink(null); editor?.commands.focus(); }}
+        onApply={(href, text) => { if (editor) applyLink(editor, href, text); setLink(null); }}
+        onRemove={() => { if (editor) removeLink(editor); setLink(null); }} />
     </div>
   );
 }

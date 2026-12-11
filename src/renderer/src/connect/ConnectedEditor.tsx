@@ -14,7 +14,7 @@ import { setXhtmlFormatter } from "../monaco";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
 import { cssReader, rememberRichOutput, richCheckFor } from "../lib/xhtml/rich-cache";
 import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
-import { resolveHref } from "../../../shared/paths";
+import { relativeHref, resolveHref } from "../../../shared/paths";
 import { decodeEntities } from "../../../shared/xml-scan";
 import { projectState, useProject } from "../state/project-state";
 import { useWorkbench, workbenchState } from "../state/workbench-state";
@@ -127,6 +127,7 @@ export function ConnectedEditor({ children }: {
           blockedReason={blocked}
           previewOpen={previewOpen}
           editor={editor}
+          linkPages={active.kind === "html" ? docs.filter((doc) => doc.role === "body").map((doc) => ({ label: doc.name, href: relativeHref(active.id, doc.id) })) : []}
           resolveImage={resolveImage}
           onMode={runCommand}
           onPreview={() => runCommand("preview")}

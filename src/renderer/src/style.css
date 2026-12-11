@@ -1088,3 +1088,17 @@ dialog p {
   font-size: 10px;
   color: var(--muted-foreground);
 }
+
+/* 링크 대화상자(TASK-03) */
+.link-fields {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+}
+.link-fields label:not(:first-child) {
+  margin-top: 8px;
+}
+.link-error {
+  color: var(--destructive);
+  font-size: 12px;
+}

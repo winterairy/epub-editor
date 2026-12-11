@@ -3,12 +3,12 @@
 /** 서식 도구로 만들고 바꿀 수 있는 요소. */
 const EDIT_ELEMENTS = new Set([
   "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "hr", "br",
-  "strong", "b", "em", "i", "u", "s", "code", "pre",
+  "strong", "b", "em", "i", "u", "s", "code", "pre", "a",
 ]);
 /** 만들 수는 없지만 있어도 일반 편집을 막지 않는 요소. 요소·중첩·속성을 그대로 둔다. */
 const PRESERVE_ELEMENTS = new Set([
   "div", "section", "article", "aside", "header", "footer", "figure", "figcaption",
-  "span", "img", "a", "sup", "sub", "small",
+  "span", "img", "sup", "sub", "small",
 ]);
 /** 블록을 담는 묶음 요소. 편집기에서는 container 노드 하나로 받는다. */
 export const CONTAINER_ELEMENTS = ["div", "section", "article", "aside", "header", "footer", "figure", "figcaption"] as const;
