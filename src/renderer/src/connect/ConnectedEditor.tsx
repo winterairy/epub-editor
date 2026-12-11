@@ -6,8 +6,8 @@ import { Tabs } from "../components/ui/tabs";
 import { WelcomeScreen } from "../components/workbench/WelcomeScreen";
 import { runCommand } from "../commands/dispatch";
 import { richReasonText } from "../commands/errors";
-import { ensureImage } from "../commands/items";
-import type { Doc } from "../lib/documents";
+import { addDocument, ensureImage } from "../commands/items";
+import { isDirtyDoc, type Doc } from "../lib/documents";
 import { joinBody, type BodyParts } from "../lib/xhtml-body";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
 import { richCheckFor } from "../lib/xhtml/rich-cache";
@@ -41,6 +41,8 @@ export function ConnectedEditor({ children }: {
   const previewOpen = useWorkbench((s) => s.previewOpen);
   const setActiveId = useWorkbench((s) => s.setActiveId);
   const closeTab = useWorkbench((s) => s.closeTab);
+  const previewId = useWorkbench((s) => s.previewId);
+  const pinTab = useWorkbench((s) => s.pinTab);
   const docs = useProject((s) => s.docs);
   // 책이 바뀌거나 복구로 내용이 통째로 바뀌면 같은 경로의 파일이어도 내용을 다시 넣는다.
   const revision = useProject((s) => s.revision);
@@ -89,6 +91,11 @@ export function ConnectedEditor({ children }: {
     };
     // 코드 편집에서 차단 이유를 없애 일반 편집이 가능해진 때에도 다시 넣는다(전역 모드는 그대로 "rich"일 수 있음).
   }, [activeId, mode, editor, revision, richReady]);
+  // 미리보기 탭의 내용을 고치면 고정한다(VS Code와 같음).
+  const activeDirty = active ? isDirtyDoc(active) : false;
+  useEffect(() => {
+    if (activeDirty && previewId === activeId) pinTab(activeId);
+  }, [activeDirty, previewId, activeId, pinTab]);
   useEffect(() => {
     if (active?.kind === "image" && !active.imageUrl) void ensureImage(active.id);
     // 코드 편집 중에도 미리보기에 이미지가 보이게 한다.
@@ -97,7 +104,7 @@ export function ConnectedEditor({ children }: {
   const tabs = tabIds.map((id) => docs.find((doc) => doc.id === id)).filter((doc): doc is Doc => Boolean(doc));
   return (
     <Tabs value={activeId} onValueChange={setActiveId} className="main-column">
-      <FileTabs tabs={tabs} codeOnly={codeOnly} activeId={activeId} onClose={closeTab} />
+      <FileTabs tabs={tabs} codeOnly={codeOnly} previewId={previewId} activeId={activeId} onClose={closeTab} onPin={pinTab} />
       {active ? (
         <EditorArea
           key={revision}
@@ -113,7 +120,7 @@ export function ConnectedEditor({ children }: {
           onCodeChange={setText}
         />
       ) : (
-        <WelcomeScreen onCommand={runCommand} />
+        <WelcomeScreen onAddPage={() => addDocument("html")} />
       )}
       {children}
     </Tabs>

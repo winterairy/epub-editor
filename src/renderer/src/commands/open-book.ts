@@ -62,7 +62,8 @@ export async function applyOpened(result: Result<ProjectSnapshot> | null, failur
     docs, snapshot.trash,
   );
   const first = docs.find((doc) => doc.role === "body") ?? docs[0];
-  workbench().setTabs(first ? [first.id] : [], first?.id ?? "");
+  // 처음 여는 파일은 미리보기 탭이다. 다른 파일을 누르면 이 탭이 바뀐다.
+  workbench().setTabs(first ? [first.id] : [], first?.id ?? "", first?.id ?? null);
   workbench().setMode("rich");
   reviewDemoState.getState().reset();
   const warnings = snapshot.warnings.length ? ` · 확인할 점 ${snapshot.warnings.length}개` : "";

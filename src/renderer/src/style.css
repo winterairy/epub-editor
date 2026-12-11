@@ -622,17 +622,29 @@ summary {
   text-align: center;
   overflow: auto;
 }
-.welcome h1 {
-  font-size: 25px;
-  font-weight: 500;
-}
 .welcome p {
   color: #95a3af;
 }
 .welcome button {
-  display: block;
   margin: 10px auto;
   color: var(--studio-accent);
+}
+.welcome-keys {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 24px;
+  font-size: 12px;
+  color: #95a3af;
+}
+.welcome-keys dt {
+  text-align: right;
+}
+.welcome-keys dd {
+  margin: 0;
+  text-align: left;
+  font-family: "D2Coding", Consolas, monospace;
 }
 .bottom-panel {
   gap: 0;

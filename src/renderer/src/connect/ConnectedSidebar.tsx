@@ -25,6 +25,7 @@ export function ConnectedSidebar() {
   const setSidebarWidth = useWorkbench((s) => s.setSidebarWidth);
   const setSearchQuery = useWorkbench((s) => s.setSearchQuery);
   const openDoc = useWorkbench((s) => s.openDoc);
+  const previewDoc = useWorkbench((s) => s.previewDoc);
   const title = useProject((s) => s.book.title);
   const docs = useProject((s) => s.docs);
   const trashEntries = useProject((s) => s.trash);
@@ -44,7 +45,7 @@ export function ConnectedSidebar() {
     >
       {activity === "explorer" && (
         <ExplorerPanel title={title} docs={docs} codeOnly={codeOnly} trash={trashItems} activeId={activeId}
-          onOpen={openDoc} onAdd={(kind, afterId) => addDocument(kind, afterId)}
+          onOpen={previewDoc} onPin={openDoc} onAdd={(kind, afterId) => addDocument(kind, afterId)}
           onDuplicate={(id) => {
             const doc = docs.find((item) => item.id === id);
             if (doc) addDocument(doc.kind, id, true);
@@ -53,10 +54,10 @@ export function ConnectedSidebar() {
           onSettings={() => runCommand("settings")} />
       )}
       {activity === "search" && (
-        <SearchPanel query={searchQuery} docs={docs} onQueryChange={setSearchQuery} onOpen={openDoc} />
+        <SearchPanel query={searchQuery} docs={docs} onQueryChange={setSearchQuery} onOpen={previewDoc} />
       )}
       {activity === "media" && (
-        <MediaPanel images={docs.filter((doc) => doc.kind === "image")} onAdd={() => void importImages()} onOpen={openDoc} />
+        <MediaPanel images={docs.filter((doc) => doc.kind === "image")} onAdd={() => void importImages()} onOpen={previewDoc} />
       )}
       {activity === "templates" && <TemplatesPanel onChoose={(template) => void startNewBook(template)} />}
     </Sidebar>

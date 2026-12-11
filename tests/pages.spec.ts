@@ -78,6 +78,7 @@ test("본문 파일이 하나도 없는 책도 저장하고 다시 열며, 빈 �
   await expect(page.getByRole("button", { name: "1장", exact: true })).toHaveCount(0);
   const closers = page.locator(".file-tab").getByRole("button", { name: /닫기$/ });
   while (await closers.count()) await closers.first().click();
-  await expect(page.locator(".welcome")).toContainText("탐색기에서 장을 선택하세요");
+  await expect(page.locator(".welcome")).toContainText("책 탐색기에서 파일을 고르세요");
+  await expect(page.locator(".welcome").getByRole("button", { name: "새 책 만들기" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

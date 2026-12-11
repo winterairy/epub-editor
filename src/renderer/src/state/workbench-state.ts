@@ -26,6 +26,8 @@ type WorkbenchValues = {
   // 사이드바를 접거나 활동을 바꿔도 남는다(지금 화면의 동작).
   searchQuery: string;
   tabs: string[];
+  /** 미리보기 탭(VS Code와 같음). 사이드바에서 한 번 누른 파일은 이 탭 하나에서 바뀌어 보인다. 고정하면 null. */
+  previewId: string | null;
   activeId: string;
   mode: EditMode;
   dialog: DialogKind;
@@ -52,13 +54,17 @@ type WorkbenchActions = {
   // max는 창 높이에 따라 바뀌는 상한이다.
   setPanelHeight: (height: number, max: number) => void;
   setSearchQuery: (query: string) => void;
-  // 탭이 없으면 더하고 활성 파일로 만든다.
+  // 고정 탭으로 연다. 탭이 없으면 더하고, 미리보기 탭이었으면 고정한다.
   openDoc: (id: string) => void;
+  // 미리보기 탭으로 연다(사이드바에서 한 번 누름). 이미 탭이 있으면 그 탭으로 간다.
+  previewDoc: (id: string) => void;
+  // 미리보기 탭을 고정한다(두 번 누름, 내용을 고침).
+  pinTab: (id: string) => void;
   setActiveId: (id: string) => void;
   // 탭을 닫는다. 활성 탭이었으면 마지막 탭을 연다.
   closeTab: (id: string) => void;
-  // 탭 목록과 활성 파일을 통째로 바꾼다(시작, 새 책, 삭제 뒤).
-  setTabs: (tabs: string[], activeId: string) => void;
+  // 탭 목록과 활성 파일을 통째로 바꾼다(시작, 새 책, 삭제 뒤). previewId는 그중 미리보기 탭.
+  setTabs: (tabs: string[], activeId: string, previewId?: string | null) => void;
   setMode: (mode: EditMode) => void;
   // 대화상자를 연다. 포커스 복귀 대상은 여는 순간 적는다(13.7).
   openDialog: (kind: Exclude<DialogKind, null>, draft: Omit<BookDraft, "template">) => void;
@@ -103,6 +109,7 @@ export function createWorkbenchState() {
     panelHeight: clamp(readSize(PANEL_KEY, 220), PANEL_HEIGHT.min, PANEL_HEIGHT.max),
     searchQuery: "",
     tabs: [],
+    previewId: null,
     activeId: "",
     mode: "rich",
     dialog: null,
@@ -122,14 +129,25 @@ export function createWorkbenchState() {
     togglePanel: () => set((s) => ({ panelOpen: !s.panelOpen })),
     setPanelHeight: (height, max) => set({ panelHeight: clamp(height, PANEL_HEIGHT.min, max) }),
     setSearchQuery: (searchQuery) => set({ searchQuery }),
-    openDoc: (id) => set((s) => ({ tabs: s.tabs.includes(id) ? s.tabs : [...s.tabs, id], activeId: id })),
+    openDoc: (id) => set((s) => ({ tabs: s.tabs.includes(id) ? s.tabs : [...s.tabs, id], activeId: id, previewId: s.previewId === id ? null : s.previewId })),
+    previewDoc: (id) =>
+      set((s) => {
+        if (s.tabs.includes(id)) return { activeId: id };
+        const at = s.previewId === null ? -1 : s.tabs.indexOf(s.previewId);
+        const tabs = at < 0 ? [...s.tabs, id] : s.tabs.map((tab, index) => (index === at ? id : tab));
+        return { tabs, activeId: id, previewId: id };
+      }),
+    pinTab: (id) => set((s) => (s.previewId === id ? { previewId: null } : {})),
     setActiveId: (activeId) => set({ activeId }),
     closeTab: (id) =>
       set((s) => {
         const tabs = s.tabs.filter((tab) => tab !== id);
-        return id === s.activeId ? { tabs, activeId: tabs.at(-1) ?? "" } : { tabs };
+        const previewId = s.previewId === id ? null : s.previewId;
+        return id === s.activeId ? { tabs, previewId, activeId: tabs.at(-1) ?? "" } : { tabs, previewId };
       }),
-    setTabs: (tabs, activeId) => set({ tabs, activeId }),
+    // previewId를 주지 않으면 지금 미리보기 탭이 남아 있을 때만 그대로 둔다.
+    setTabs: (tabs, activeId, previewId) =>
+      set((s) => ({ tabs, activeId, previewId: previewId !== undefined ? previewId : s.previewId !== null && tabs.includes(s.previewId) ? s.previewId : null })),
     setMode: (mode) => set({ mode }),
     openDialog: (dialog, draft) => {
       dialogReturnFocus.current = document.activeElement as HTMLElement | null;
