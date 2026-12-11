@@ -31,16 +31,27 @@ async function project(info: { outputPath: (name: string) => string }) {
 test("프로젝트 폴더 밖을 읽거나 쓰라는 요청을 거부한다 (AC-01-23)", async ({}, info) => {
   const { root, outside } = await project(info);
   const fs = createNodeFs(root);
-  await symlink(outside, join(root, "link-dir"));
-  await symlink(join(outside, "secret.txt"), join(root, "link-file.txt"));
+  // 폴더 링크는 junction으로 만든다. Windows에서 권한 없이 만들 수 있어 사용자 PC에 실제로 생기는 종류다.
+  // junction이 없는 운영체제에서는 "junction" 인자가 무시되고 일반 심볼릭 링크가 된다.
+  await symlink(outside, join(root, "link-dir"), "junction");
+  // 파일 심볼릭 링크는 Windows에서 관리자 권한이나 개발자 모드가 있어야 만들 수 있다. 못 만들면 그 검사만 건너뛴다.
+  const fileLink = await symlink(join(outside, "secret.txt"), join(root, "link-file.txt")).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "EPERM") return false;
+      throw error;
+    },
+  );
   for (const rel of ["../outside/secret.txt", "/etc/passwd", join(outside, "secret.txt"), "C:/Windows/x", "a\\..\\..\\x"])
     expect(await code(fs.readBytes(rel)), rel).toBe("PATH_REJECTED");
   expect(await code(fs.readBytes("link-dir/secret.txt"))).toBe("PATH_REJECTED");
   expect(await code(fs.replace("link-dir/secret.txt", bytes("x")))).toBe("PATH_REJECTED");
   expect(await code(fs.writeNew("link-dir/new.txt", bytes("x")))).toBe("PATH_REJECTED");
-  expect(await code(fs.readBytes("link-file.txt"))).toBe("PATH_REJECTED");
-  expect(await code(fs.replace("link-file.txt", bytes("x")))).toBe("PATH_REJECTED");
-  expect(await code(fs.remove("link-file.txt"))).toBe("PATH_REJECTED");
+  if (fileLink) {
+    expect(await code(fs.readBytes("link-file.txt"))).toBe("PATH_REJECTED");
+    expect(await code(fs.replace("link-file.txt", bytes("x")))).toBe("PATH_REJECTED");
+    expect(await code(fs.remove("link-file.txt"))).toBe("PATH_REJECTED");
+  }
   expect(await readFile(join(outside, "secret.txt"), "utf8")).toBe("밖의 파일");
   expect(await readdir(outside)).toEqual(["secret.txt"]);
   expect((await fs.listFiles()).map((file) => file.path)).toEqual(["OEBPS/a.xhtml"]);
