@@ -862,8 +862,11 @@ dialog p {
   outline: none;
   color: inherit;
 }
+/* 키보드 포커스는 다른 버튼과 같은 외곽선으로 보인다. 배경색만으로 나타내지 않는다(AC-01-51). */
 .file-tab:has([data-slot="tabs-trigger"]:focus-visible) {
   background: #313a45;
+  outline: 2px solid var(--studio-accent);
+  outline-offset: -2px;
 }
 .file-tab [data-slot="tabs-trigger"]::after,
 .panel-tab-list [data-slot="tabs-trigger"]::after {
@@ -987,4 +990,66 @@ dialog p {
   .breadcrumb {
     display: none;
   }
+}
+
+/* 열린 책이 없을 때의 시작 화면(F-06, AC-01-31). */
+.start-screen {
+  flex: 1;
+  overflow: auto;
+  padding: 60px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+.start-intro {
+  text-align: center;
+}
+.start-intro h1 {
+  margin: 12px 0 6px;
+  font-size: 25px;
+  font-weight: 500;
+}
+.start-intro p {
+  margin: 0;
+}
+.start-intro > svg {
+  margin: 0 auto;
+}
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.start-recent {
+  width: min(560px, 100%);
+}
+.start-recent h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.recent-list .recent-card span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.recent-list .recent-card small {
+  overflow-wrap: anywhere;
+}
+.recent-empty {
+  margin: 0;
+}
+.status-warning {
+  color: var(--warning);
 }

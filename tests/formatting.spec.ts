@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { createBook } from "./helpers";
 
 test("서식 버튼은 선택한 글에 적용·해제되고 눌림 상태를 표시한다", async ({ page }) => {
-  await page.goto("/");
+  await createBook(page);
   await expect(page.getByRole("button", { name: "서식 지우기", exact: true })).toHaveCount(0);
   const editor = page.getByRole("textbox", { name: "본문 편집" });
   await editor.fill("서식을 적용할 문장");
@@ -21,7 +22,7 @@ test("서식 버튼은 선택한 글에 적용·해제되고 눌림 상태를 �
 });
 
 test("제목·목록·인용을 다시 누르면 해제되고 다른 서식은 유지된다", async ({ page }) => {
-  await page.goto("/");
+  await createBook(page);
   const editor = page.getByRole("textbox", { name: "본문 편집" });
   await editor.fill("여러 서식이 있는 문장");
   await editor.locator("h1").selectText();

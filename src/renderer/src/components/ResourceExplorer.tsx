@@ -1,25 +1,22 @@
 import { useRef, useState } from "react";
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { CodeBracketIcon, DocumentDuplicateIcon, DocumentTextIcon, PhotoIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
-import type { Doc, DocKind } from "../lib/documents";
-import type { TrashDoc } from "../lib/workspace-storage";
+import { canDelete, isDirtyDoc, type Doc, type DocKind } from "../lib/documents";
 import { Button } from "./ui/button";
 import { IconButton } from "./IconButton";
-import { TrashBin } from "./TrashBin";
+import { TrashBin, type TrashItem } from "./TrashBin";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "./ui/alert-dialog";
 
 const groups = [
   { kind: "html", title: "본문", label: "페이지", choice: "책 페이지", add: "페이지 추가", icon: DocumentTextIcon },
   { kind: "css", title: "스타일", label: "CSS", choice: "CSS", add: "CSS 추가", icon: CodeBracketIcon },
-  { kind: "text", title: "파일", label: "파일", choice: "텍스트 파일", add: "파일 추가", icon: DocumentTextIcon },
   { kind: "image", title: "이미지", label: "이미지", choice: "이미지…", add: "이미지 가져오기…", icon: PhotoIcon },
 ] as const;
 
-export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge }: {
+export function ResourceExplorer({ title, docs, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge }: {
   title: string;
-  bookId: string;
   docs: Doc[];
-  trash: TrashDoc[];
+  trash: (TrashItem & { kind: DocKind })[];
   activeId: string;
   onOpen: (id: string) => void;
   onAdd: (kind: DocKind, afterId?: string) => void;
@@ -29,7 +26,7 @@ export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen,
   onPurge: (id?: string) => void;
 }) {
   const [deleting, setDeleting] = useState<Doc | null>(null);
-  const [expanded, setExpanded] = useState<Record<DocKind, boolean>>({ html: true, css: true, text: true, image: true });
+  const [expanded, setExpanded] = useState<Record<DocKind, boolean>>({ html: true, css: true, image: true });
   const section = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
@@ -41,7 +38,7 @@ export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen,
   return (
     <div ref={section}>
       <div className="project-name">
-        <span className="project-title">▾ {title}</span>
+        <span className="project-title">▾ {title || "제목 없는 책"}</span>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <IconButton ref={addButton} label="항목 추가"><PlusIcon aria-hidden="true" /></IconButton>
@@ -81,7 +78,7 @@ export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen,
                     onClick={() => onOpen(doc.id)} onContextMenu={(event) => { returnFocus.current = event.currentTarget; }}>
                     <Icon className={`file-icon size-4 ${kind === "css" ? "css" : ""}`} aria-hidden="true" />
                     <span className="page-name">{doc.name}</span>
-                    {doc.text !== doc.saved && <span className="dirty-dot">●</span>}
+                    {isDirtyDoc(doc) && <span className="dirty-dot" aria-label="저장하지 않음">●</span>}
                   </Button>
                 </ContextMenu.Trigger>
                 <ContextMenu.Portal>
@@ -92,22 +89,32 @@ export function ResourceExplorer({ title, bookId, docs, trash, activeId, onOpen,
                     <ContextMenu.Item onSelect={() => add(kind, doc.id)}>
                       <PlusIcon aria-hidden="true" /> {kind === "html" ? "다음에 페이지 추가" : addLabel}
                     </ContextMenu.Item>
-                    <ContextMenu.Item onSelect={() => onDuplicate(doc.id)}>
-                      <DocumentDuplicateIcon aria-hidden="true" /> {label} 복제
-                    </ContextMenu.Item>
-                    <ContextMenu.Separator />
-                    <ContextMenu.Item className="delete-page" onSelect={() => setDeleting(doc)}>
-                      <TrashIcon aria-hidden="true" /> {label} 삭제
-                    </ContextMenu.Item>
+                    {kind !== "image" && (
+                      <ContextMenu.Item onSelect={() => onDuplicate(doc.id)}>
+                        <DocumentDuplicateIcon aria-hidden="true" /> {label} 복제
+                      </ContextMenu.Item>
+                    )}
+                    {/* 읽기 순서 밖의 XHTML(목차 문서 등)은 1단계에서 지울 수 없다(AC-01-55). */}
+                    {canDelete(doc) && (
+                      <>
+                        <ContextMenu.Separator />
+                        <ContextMenu.Item className="delete-page" onSelect={() => setDeleting(doc)}>
+                          <TrashIcon aria-hidden="true" /> {label} 삭제
+                        </ContextMenu.Item>
+                      </>
+                    )}
                   </ContextMenu.Content>
                 </ContextMenu.Portal>
               </ContextMenu.Root>
             ))}
-            {!items.length && <p className="muted sidebar-note">{label}{kind === "html" ? "가" : " 항목이"} 없습니다. 책 제목 옆 + 버튼으로 추가하세요.</p>}
+            {/* 본문 묶음에는 목차 문서도 있으므로, 읽기 순서의 페이지가 없으면 안내한다(AC-01-22). */}
+            {!items.some((doc) => kind !== "html" || doc.role === "body") && (
+              <p className="muted sidebar-note">{label}{kind === "html" ? "가" : " 항목이"} 없습니다. 책 제목 옆 + 버튼으로 추가하세요.</p>
+            )}
           </details>
         );
       })}
-      <TrashBin items={trash} bookId={bookId} onRestore={(id) => {
+      <TrashBin items={trash} onRestore={(id) => {
         const doc = trash.find((item) => item.id === id);
         if (doc) setExpanded((current) => ({ ...current, [doc.kind]: true }));
         onRestore(id);
