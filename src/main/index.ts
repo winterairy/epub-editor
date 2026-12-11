@@ -25,6 +25,7 @@ let allowClose = false;
 function createWindow(backend: Backend): BrowserWindow {
   // 메뉴와 단축키는 renderer가 맡는다(shared/menu.ts).
   Menu.setApplicationMenu(null);
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -42,7 +43,11 @@ function createWindow(backend: Backend): BrowserWindow {
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  // 다른 주소로 옮겨 가지 못하게 막는다. 개발 모드에서 Vite가 화면을 새로 고칠 때(같은 개발 서버 주소)만 허락한다.
+  window.webContents.on("will-navigate", (event, url) => {
+    if (devUrl && new URL(url).origin === new URL(devUrl).origin) return;
+    event.preventDefault();
+  });
   // 4.4: 미저장 변경이 있으면 닫기를 막고 renderer에 묻게 한다.
   window.on("close", (event) => {
     if (allowClose || !backend.dirty) return;
@@ -64,7 +69,6 @@ function createWindow(backend: Backend): BrowserWindow {
       window.destroy();
     }
   });
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
   return window;

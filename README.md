@@ -70,6 +70,8 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
+`pnpm run dev`는 화면 코드를 고치면 바로 반영하고(HMR. 바로 반영할 수 없는 변경은 창을 새로 고침), main·preload 코드를 고치면 다시 빌드해 앱을 다시 띄웁니다.
+
 브라우저에서 UI만 개발하려면 `pnpm run dev:web`을 사용합니다. 기본 포트는 5173입니다.
 
 ```sh

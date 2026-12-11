@@ -9,7 +9,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --watch",
     "dev:web": "vite --config vite.web.config.ts",
     "typecheck": "tsc --noEmit",
     "build": "pnpm run typecheck && electron-vite build",
