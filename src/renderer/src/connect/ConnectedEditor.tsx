@@ -12,7 +12,7 @@ import { joinBody, splitBody, type BodyParts } from "../lib/xhtml-body";
 import { formatBlockReason } from "../lib/xhtml/check";
 import { setXhtmlFormatter } from "../monaco";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
-import { cssReader, richCheckFor } from "../lib/xhtml/rich-cache";
+import { cssReader, rememberRichOutput, richCheckFor } from "../lib/xhtml/rich-cache";
 import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
 import { resolveHref } from "../../../shared/paths";
 import { decodeEntities } from "../../../shared/xml-scan";
@@ -60,7 +60,9 @@ export function ConnectedEditor({ children }: {
       const current = entry.current;
       if (!current || current.id !== workbenchState.getState().activeId) return;
       const body = docToXhtml(editor.state.doc);
-      projectState.getState().setText(current.id, body === current.baseline ? current.text : joinBody(current.parts, body));
+      const text = body === current.baseline ? current.text : joinBody(current.parts, body);
+      rememberRichOutput(current.id, text, editor.state.doc, body);
+      projectState.getState().setText(current.id, text);
     },
   });
   const active = docs.find((doc) => doc.id === activeId);

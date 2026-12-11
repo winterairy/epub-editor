@@ -1,4 +1,6 @@
+import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Doc } from "../documents";
+import { splitBody } from "../xhtml-body";
 import { checkRichEditable, type RichCheck } from "./check";
 
 // 판별 결과를 파일마다 기억한다. 본문과 그 파일이 연결한 CSS의 내용이 같으면 다시 판별하지 않는다(design.md 7.4).
@@ -25,6 +27,17 @@ export function richCheckFor(doc: Doc, docs: Doc[]): RichCheck {
   });
   cache.set(doc.id, { text: doc.text, css, result });
   return result;
+}
+
+/**
+ * 일반 편집기가 쓴 결과를 판별 없이 기억한다. 판별을 통과한 문서를 편집한 결과라 다시 판별하지 않는다.
+ * 긴 본문에서 글자마다 판별하면 입력이 늦어지기 때문이다(U-14). 연결 CSS는 편집 전 판별 때의 것을 이어 쓴다.
+ */
+export function rememberRichOutput(id: string, text: string, doc: PMNode, baseline: string): void {
+  const entry = cache.get(id);
+  const parts = splitBody(text);
+  if (!entry?.result.ok || !parts) return;
+  cache.set(id, { text, css: entry.css, result: { ok: true, doc, parts, baseline } });
 }
 
 /** 책이 바뀌면 비운다. */

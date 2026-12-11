@@ -221,14 +221,14 @@ export function checkRichEditable(text: string, path = "", readCss: (path: strin
   if ("code" in prepared) return fail(prepared);
   const { body, parts, inside, startOf } = prepared;
   // 3. 지원 표 대조. 본문 안의 토큰만 본다.
+  // 위치는 걸린 토큰에서만 센다(토큰마다 세면 긴 본문에서 느려짐).
   for (const token of inside) {
-    const at = position(text, token.start);
     if (token.type === "comment" || token.type === "cdata" || token.type === "pi")
-      return fail({ code: "BLOCKED_NODE", ...at, name: token.type });
+      return fail({ code: "BLOCKED_NODE", ...position(text, token.start), name: token.type });
     if (token.type !== "start") continue;
-    if (!isRichElement(token.name)) return fail({ code: "BLOCKED_ELEMENT", ...at, name: token.name });
+    if (!isRichElement(token.name)) return fail({ code: "BLOCKED_ELEMENT", ...position(text, token.start), name: token.name });
     const attr = token.attrs.find((item) => !isAllowedAttribute(token.name, item.name));
-    if (attr) return fail({ code: "BLOCKED_ATTRIBUTE", ...at, name: attr.name });
+    if (attr) return fail({ code: "BLOCKED_ATTRIBUTE", ...position(text, token.start), name: attr.name });
   }
   // 4. 공백의 뜻을 바꾸는 CSS
   const whitespace = whitespaceReason(prepared);

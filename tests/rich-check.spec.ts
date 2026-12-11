@@ -62,3 +62,11 @@ test("일반 편집이 원래대로 돌려줄 수 없는 인라인 중첩은 막
   expect((await check(pw, page(`<p><span class="a">가</span><span class="a">나</span></p>`))).reason).toMatchObject({ code: "ROUNDTRIP_MISMATCH" });
   expect((await check(pw, page(`<p><span class="a"><em>글</em></span></p>`))).ok).toBe(true);
 });
+
+test("긴 본문(문단 3,000개, 약 280KB)도 판별이 1.5초 안에 끝난다 (U-14)", async ({ page: pw }) => {
+  const para = `<p class="txt">그는 오래된 <b>집</b>으로 돌아갔다. 창문 밖으로 <span class="em">바람</span>이 불었다.</p>\n`;
+  const text = page(para.repeat(3000));
+  const started = Date.now();
+  expect((await check(pw, text)).ok).toBe(true);
+  expect(Date.now() - started).toBeLessThan(1500);
+});
