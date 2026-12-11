@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { isCommand, type Command } from "../shared/commands";
 import { eventChannels, type EpubProgress } from "../shared/ipc";
 import { channelMethods, type ProjectStore } from "../shared/store-api";
 
@@ -17,9 +16,8 @@ function subscribe<T>(channel: string, accept: (value: unknown) => value is T, l
 }
 
 const desktop: ProjectStore = {
-  ...(requests as unknown as Omit<ProjectStore, "kind" | "onCommand" | "onCloseRequested" | "onEpubProgress">),
+  ...(requests as unknown as Omit<ProjectStore, "kind" | "onCloseRequested" | "onEpubProgress">),
   kind: "electron",
-  onCommand: (listener: (command: Command) => void) => subscribe(eventChannels.command, isCommand, listener),
   onCloseRequested: (listener: () => void) => subscribe(eventChannels.closeRequested, (_value): _value is undefined => true, () => listener()),
   onEpubProgress: (listener: (progress: EpubProgress) => void) =>
     subscribe(eventChannels.epubProgress, (value): value is EpubProgress => typeof value === "object" && value !== null, listener),

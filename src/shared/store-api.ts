@@ -1,7 +1,6 @@
 // ProjectStore(design.md 8절): renderer가 저장을 쓰는 유일한 길. 4.3의 채널과 같은 입출력을 가진 함수 묶음이다.
 // ElectronStore는 preload의 window.desktop을, BrowserStore는 같은 core를 renderer 번들 안에서 부른다.
 
-import type { Command } from "./commands";
 import type {
   Channel, EpubProgress, FileEntry, ProjectSnapshot, RecentItem, RecoveryState, Result, SaveRequest, SaveResult, StagedImage,
 } from "./ipc";
@@ -42,7 +41,6 @@ export interface StoreRequests {
 
 export interface ProjectStore extends StoreRequests {
   readonly kind: "electron" | "browser";
-  onCommand(listener: (command: Command) => void): () => void;
   onCloseRequested(listener: () => void): () => void;
   onEpubProgress(listener: (progress: EpubProgress) => void): () => void;
 }

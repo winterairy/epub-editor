@@ -18,10 +18,7 @@ export const commands = [
   "validate",
   "changes",
   "help",
+  // 파일 메뉴의 "종료". 창 닫기와 같아서 미저장 질문을 거친다.
+  "quit",
 ] as const;
 export type Command = (typeof commands)[number];
-export function isCommand(value: unknown): value is Command {
-  return (
-    typeof value === "string" && (commands as readonly string[]).includes(value)
-  );
-}

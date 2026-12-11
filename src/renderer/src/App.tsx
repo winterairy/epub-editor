@@ -27,7 +27,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={300}>
       <div className="studio">
-        <TitleBar bookTitle={title} showMenu={projectStore().kind === "browser"} browserMode={projectStore().kind === "browser"} onCommand={runCommand} />
+        <TitleBar bookTitle={title} browserMode={projectStore().kind === "browser"} onCommand={runCommand} />
         <div className="workbench">
           {open ? (
             <>

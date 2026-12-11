@@ -131,7 +131,7 @@ TASK-01(프로젝트 폴더 저장)까지 구현했습니다. 책은 EPUB 구조
 - **이미지.** PNG·JPEG·GIF·WebP·AVIF·BMP를 받습니다. 고른 이미지는 저장할 때까지 대기하고, 저장 전에는 프로젝트 폴더가 바뀌지 않습니다.
 - **브라우저 개발 모드.** `pnpm run dev:web`은 같은 core 코드를 IndexedDB의 가상 폴더 위에서 돌립니다. 폴더 선택은 가상 폴더 목록 대화상자로 대신하고, 제목 표시줄에 "브라우저 개발 모드"가 표시됩니다. 같은 프로필에서 한 창만 작업합니다.
 - **프로토타입 보관 데이터.** 0단계 프로토타입이 만든 보관 파일(`workspace-v1.json`, 브라우저의 `epub-studio-local`)은 읽지도 지우지도 않습니다. 새 버전으로 옮기는 기능은 없습니다.
-- **메뉴.** Electron에서는 네이티브 메뉴(프로젝트 열기 Ctrl+O, EPUB 열기 Ctrl+Shift+O, 최근 프로젝트, 저장 Ctrl+S 등), 브라우저 개발 모드에서는 주요 명령만 담은 대체 메뉴를 씁니다. 항목과 단축키는 [design.md의 메뉴와 단축키](docs/design.md#메뉴와-단축키)에 있습니다.
+- **메뉴.** Electron과 브라우저 개발 모드 모두 앱 제목 줄의 앱 메뉴를 씁니다(프로젝트 열기 Ctrl+O, EPUB 열기 Ctrl+Shift+O, 최근 프로젝트, 저장 Ctrl+S 등). Electron에서는 Windows 제목 표시줄 대신 이 줄을 쓰고, Alt나 F10으로 메뉴에 갈 수 있습니다. 브라우저 개발 모드에서는 브라우저가 가져가는 Ctrl+N, Ctrl+O, Ctrl+Shift+O를 쓰지 않습니다. 항목과 단축키는 [design.md의 메뉴와 단축키](docs/design.md#메뉴와-단축키)에 있습니다.
 
 라이브러리 사용 상태: Tiptap은 기본 확장(StarterKit)만 씁니다. Zod는 IPC 입력과 `project.json`·`app-state.json` 검증에, DOMPurify는 미리보기 표시 전 정리와 새 책 제목 정리에, diff는 메모리 기준본과의 줄 단위 비교에 씁니다. Zustand는 화면 상태와 열린 책의 상태(`state/project-state`), 질문 대화상자에 씁니다. XML은 xmlbuilder2 대신 자체 스캐너(`shared/xml-scan`)로 읽고 부분 수정합니다. Mammoth, xmlbuilder2, fflate는 설치만 했고 쓰지 않습니다. `printToPDF`는 아직 쓰지 않습니다.
 

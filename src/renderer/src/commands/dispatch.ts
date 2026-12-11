@@ -1,4 +1,5 @@
 import type { Command } from "../../../shared/commands";
+import { browserReserved, menu, shortcutOf } from "../../../shared/menu";
 import { projectState } from "../state/project-state";
 import { reviewDemoState } from "../state/review-demo-state";
 import { workbenchState } from "../state/workbench-state";
@@ -47,26 +48,50 @@ export function runCommand(command: Command): void {
     reviewDemoState.getState().runValidation();
     state.openPanel("validation");
   } else if (command === "changes") state.openPanel("changes");
+  else if (command === "quit") window.close();
 }
 
-/** 키보드 단축키, 네이티브 메뉴의 명령, 창 닫기 요청을 받는다. 끊는 함수를 돌려준다. */
+/** Alt만 눌렀다 떼거나 F10을 누르면 앱 메뉴의 첫 항목으로 포커스를 옮긴다(Windows 메뉴 관례). */
+function focusMenu(): void {
+  document.querySelector<HTMLElement>('[aria-label="앱 메뉴"] [data-slot="menubar-trigger"]')?.focus();
+}
+
+/** 키보드 단축키, 메뉴 명령, 창 닫기 요청을 받는다. 끊는 함수를 돌려준다. */
 export function listenForCommands(): () => void {
   const store = projectStore();
-  const keys: Record<string, Command> = { s: "save", b: "sidebar", j: "panel" };
+  const desktop = store.kind !== "browser";
+  const keys = new Map<string, Command>();
+  for (const group of menu) for (const item of group.items)
+    if (item.shortcut && (desktop || !browserReserved.has(item.shortcut))) keys.set(item.shortcut, item.command);
+  let altAlone = false;
+  // 캡처 단계에서 받아 코드 편집기(Monaco)나 일반 편집기가 같은 키를 먼저 쓰지 못하게 한다(AC-14-32).
   const onKey = (event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-    const command = keys[event.key.toLowerCase()];
-    if (command) {
+    altAlone = event.key === "Alt" && !event.ctrlKey && !event.shiftKey && !event.metaKey;
+    if (event.key === "F10" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault();
-      runCommand(command);
+      focusMenu();
+      return;
     }
+    const shortcut = shortcutOf(event);
+    const command = shortcut ? keys.get(shortcut) : undefined;
+    if (!command || event.repeat) return;
+    event.preventDefault();
+    event.stopPropagation();
+    runCommand(command);
   };
-  window.addEventListener("keydown", onKey);
-  const offCommand = store.onCommand(runCommand);
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (event.key === "Alt" && altAlone) {
+      event.preventDefault();
+      focusMenu();
+    }
+    altAlone = false;
+  };
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("keyup", onKeyUp, true);
   const offClose = store.onCloseRequested(() => void answerCloseRequest());
   return () => {
-    window.removeEventListener("keydown", onKey);
-    offCommand();
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keyup", onKeyUp, true);
     offClose();
   };
 }

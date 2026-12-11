@@ -140,7 +140,6 @@ export const channelInputs = {
   "epub:cancel": empty,
 } as const;
 export type Channel = keyof typeof channelInputs;
-export const channels = Object.keys(channelInputs) as Channel[];
 
 /** main→renderer 이벤트 채널. */
-export const eventChannels = { command: "editor:command", closeRequested: "app:close-requested", epubProgress: "epub:progress" } as const;
+export const eventChannels = { closeRequested: "app:close-requested", epubProgress: "epub:progress" } as const;

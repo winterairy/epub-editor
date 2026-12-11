@@ -5,11 +5,9 @@ import {
   Menu,
   ipcMain,
   type IpcMainInvokeEvent,
-  type MenuItemConstructorOptions,
 } from "electron";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Command } from "../shared/commands";
 import { createBackend, type Backend } from "../core/backend";
 import { channelInputs, eventChannels, fail, type Channel } from "../shared/ipc";
 import { MAX_IMAGE_BYTES } from "../shared/limits";
@@ -23,11 +21,17 @@ let mainWindow: BrowserWindow | null = null;
 let allowClose = false;
 
 function createWindow(backend: Backend): BrowserWindow {
+  // 메뉴와 단축키는 renderer가 맡는다(shared/menu.ts).
+  Menu.setApplicationMenu(null);
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 800,
     minHeight: 600,
+    // Windows 제목 표시줄과 네이티브 메뉴 대신 앱 제목 줄(TitleBar)과 앱 메뉴를 쓴다. 창 버튼은 Windows가 겹쳐 그린다.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#252d36", symbolColor: "#e3e9ef", height: 40 },
+    backgroundColor: "#171c22",
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
@@ -58,66 +62,6 @@ function createWindow(backend: Backend): BrowserWindow {
       window.destroy();
     }
   });
-  const item = (label: string, command: Command, accelerator?: string): MenuItemConstructorOptions => ({
-    label,
-    accelerator,
-    click: () => window.webContents.send(eventChannels.command, command),
-  });
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      {
-        label: "파일",
-        submenu: [
-          item("새 책…", "new", "CmdOrCtrl+N"),
-          item("프로젝트 열기…", "openProject", "CmdOrCtrl+O"),
-          item("EPUB 열기…", "openEpub", "CmdOrCtrl+Shift+O"),
-          item("최근 프로젝트…", "open"),
-          item("DOCX 가져오기…", "import"),
-          { type: "separator" },
-          item("저장", "save", "CmdOrCtrl+S"),
-          item("EPUB/PDF 내보내기…", "export"),
-          { role: "quit", label: "종료" },
-        ],
-      },
-      {
-        label: "편집",
-        submenu: [
-          { role: "undo", label: "실행 취소" },
-          { role: "redo", label: "다시 실행" },
-          { type: "separator" },
-          { role: "cut", label: "잘라내기" },
-          { role: "copy", label: "복사" },
-          { role: "paste", label: "붙여넣기" },
-          item("책 전체 검색", "search", "CmdOrCtrl+Shift+F"),
-        ],
-      },
-      {
-        label: "보기",
-        submenu: [
-          item("일반 편집", "rich"),
-          item("코드 편집", "code"),
-          item("사이드바 표시/숨기기", "sidebar", "CmdOrCtrl+B"),
-          item("하단 패널 표시/숨기기", "panel", "CmdOrCtrl+J"),
-          item("미리보기 표시/숨기기", "preview"),
-        ],
-      },
-      {
-        label: "책",
-        submenu: [
-          item("메타데이터·표지·목차", "settings"),
-          item("템플릿·스타일", "templates"),
-        ],
-      },
-      {
-        label: "도구",
-        submenu: [
-          item("책 검증 (데모)", "validate"),
-          item("변경 내용 확인", "changes"),
-        ],
-      },
-      { label: "도움말", submenu: [item("사용 안내·앱 정보", "help")] },
-    ]),
-  );
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));

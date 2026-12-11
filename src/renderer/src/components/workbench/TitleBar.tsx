@@ -2,10 +2,10 @@ import { BookOpenIcon } from "@heroicons/react/24/outline";
 import type { Command } from "../../../../shared/commands";
 import { StudioMenubar } from "../StudioMenubar";
 
-// 앱 이름, 대체 메뉴(네이티브 메뉴가 없을 때), 책 제목. 브라우저 UI 모드면 그 사실을 표시한다(design.md 8절).
-export function TitleBar({ bookTitle, showMenu, browserMode, onCommand }: {
+// 창 맨 위 줄: 앱 이름, 앱 메뉴, 책 제목. Electron에서는 Windows 제목 표시줄 대신 쓰며 오른쪽에 창 버튼이 겹쳐 그려진다.
+// 브라우저 UI 모드면 그 사실을 표시한다(design.md 8절).
+export function TitleBar({ bookTitle, browserMode, onCommand }: {
   bookTitle: string | null;
-  showMenu: boolean;
   browserMode: boolean;
   onCommand: (command: Command) => void;
 }) {
@@ -14,7 +14,7 @@ export function TitleBar({ bookTitle, showMenu, browserMode, onCommand }: {
       <span className="brand">
         <BookOpenIcon className="size-5" aria-hidden="true" /> <b>EPUB STUDIO</b>
       </span>
-      {showMenu && <StudioMenubar onCommand={onCommand} />}
+      <StudioMenubar desktop={!browserMode} onCommand={onCommand} />
       <span className="book-title">{bookTitle === null ? "열린 책 없음" : `${bookTitle || "제목 없는 책"} — 작업실`}</span>
       {browserMode && <span className="prototype-badge">브라우저 개발 모드</span>}
     </header>

@@ -83,7 +83,6 @@ export async function createBrowserStore(): Promise<ProjectStore> {
       await backend.setDirty(input);
     },
     async closeDecision() {},
-    onCommand: noop,
     onCloseRequested: noop,
     onEpubProgress(listener) {
       progressListeners.add(listener);
