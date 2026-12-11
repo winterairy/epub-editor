@@ -115,7 +115,7 @@ export function StudioDialogs({ kind, draft, locationHint, recent, busy, returnF
           <div className="help-content">
             <p>탐색기 → 편집 → 변경 확인 → 내보내기 흐름을 확인할 수 있습니다.</p>
             <p>Ctrl+B: 사이드바 · Ctrl+J: 하단 패널 · Ctrl+S: 저장</p>
-            <p className="muted">편집 내용은 저장할 때 프로젝트 폴더에 씁니다. 저장하지 않은 편집은 복구본으로 따로 보관합니다. DOCX 가져오기·EPUB 열기·실제 EPUB/PDF 출력은 아직 제공하지 않습니다. 일반 편집은 기본 문서 요소만 지원하므로 그 밖의 태그는 코드 편집에서 고치세요.</p>
+            <p className="muted">편집 내용은 저장할 때 프로젝트 폴더에 씁니다. 저장하지 않은 편집은 복구본으로 따로 보관합니다. DOCX 가져오기와 실제 EPUB/PDF 출력은 아직 제공하지 않습니다. 일반 편집은 기본 문서 요소만 지원하므로 그 밖의 태그는 코드 편집에서 고치세요.</p>
           </div>
         )}
       </DialogContent>

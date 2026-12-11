@@ -35,3 +35,51 @@ export function errorText(error: AppError): string {
   const where = error.path ?? error.paths?.join(", ");
   return where && error.code !== "FOLDER_EXISTS" && error.code !== "APP_META_UNREADABLE" ? `${texts[error.code]} (${where})` : texts[error.code];
 }
+
+// ---- EPUB 열기의 이유 문장(ui-project-storage.md 2.5) ----
+
+/** 바이트는 1024로 나눠 GB·MB(소수 첫째 자리, 0이면 뺌), 개수는 세 자리 쉼표. */
+function bytesText(value: number): string {
+  const gb = value / 1024 ** 3;
+  const [amount, unit] = gb >= 1 ? [gb, "GB"] : [value / 1024 ** 2, "MB"];
+  return `${Number(amount.toFixed(1)).toLocaleString("ko-KR")}${unit}`;
+}
+const countText = (value: number) => value.toLocaleString("ko-KR");
+
+const EPUB_TEXTS: Partial<Record<AppError["code"], string>> = {
+  PATH_REJECTED: "프로젝트 폴더 밖을 가리키는 경로(.., 절대 경로, 드라이브 문자)가 들어 있습니다. 안전을 위해 열지 않습니다.",
+  PATH_TOO_LONG: "이 위치에 풀면 전체 경로가 247자를 넘는 파일이 있습니다. 더 짧은 경로의 위치나 더 짧은 폴더 이름을 고르세요.",
+  NAME_INVALID: "Windows에서 만들 수 없는 이름이 있습니다(CON 같은 예약 이름, < > : \" | ? * 문자, 마침표나 공백으로 끝나는 이름). 이름을 바꿔서 풀지 않습니다.",
+  NAME_UNDECODABLE: "EPUB 안의 파일 이름이 UTF-8로 적혀 있지 않아 열 수 없습니다. 이름이 깨지는 것을 막기 위해 다른 인코딩(CP949 등)을 추측하지 않습니다. EPUB을 만든 프로그램에서 UTF-8 이름으로 다시 만들면 열 수 있습니다.",
+  NOT_EPUB: "EPUB 파일이 아닙니다. 빈 파일이거나, ZIP 형식이 아니거나, META-INF/container.xml이 없습니다.",
+  EPUB_DAMAGED: "파일이 손상되어 읽을 수 없습니다.",
+  EPUB_PROTECTED: "보호된(DRM) EPUB은 열 수 없습니다.",
+  EPUB_UNSUPPORTED_ZIP: "이 앱이 읽지 못하는 ZIP 형식입니다(ZIP64, 여러 조각으로 나눈 압축, 지원하지 않는 압축 방식).",
+  NO_PERMISSION: "이 위치에 쓸 권한이 없습니다. 다른 위치를 고르세요. 만들다 만 폴더는 남기지 않았습니다.",
+  NO_SPACE: "저장 공간이 부족합니다. 공간을 비우거나 다른 위치를 고르세요. 만들다 만 폴더는 남기지 않았습니다.",
+  INVALID_REQUEST: "고른 파일이나 위치가 더는 유효하지 않습니다. EPUB 파일을 다시 골라 주세요.",
+};
+const COLLISION_TEXTS: Record<string, string> = {
+  DUPLICATE: "EPUB 안에 같은 이름의 항목이 두 번 들어 있습니다.",
+  CASE: "대소문자만 다른 이름의 항목이 있습니다. Windows 폴더에는 함께 둘 수 없습니다.",
+  FILE_AND_FOLDER: "한 항목의 이름이 다른 항목의 폴더 이름과 같습니다. 같은 자리에 파일과 폴더를 함께 만들 수 없습니다.",
+  APP_DIR: "EPUB 안에 앱 전용 폴더와 같은 이름(.epub-studio)의 항목이 있습니다.",
+};
+
+/** EPUB 열기 실패의 이유 문장. 파일 목록은 따로 보여 주므로 넣지 않는다. */
+export function epubErrorText(error: AppError, folderName = ""): string {
+  if (error.code === "FOLDER_EXISTS")
+    return `이 위치에 '${error.path ?? folderName}' 폴더가 이미 있고 비어 있지 않습니다. 덮어쓰지 않습니다. 다른 폴더 이름을 적거나 다른 위치를 고르세요. 이미 풀어 둔 책이라면 "프로젝트 열기"로 여세요.`;
+  if (error.code === "NAME_COLLISION") return COLLISION_TEXTS[error.detail ?? ""] ?? "이름이 서로 겹치는 항목이 있어 한 폴더에 함께 풀 수 없습니다.";
+  if (error.code === "EPUB_LIMIT" && error.limit) {
+    const { max, actual } = error.limit;
+    const line = {
+      FILE_SIZE: `.epub 파일이 ${bytesText(max)}를 넘습니다.${actual !== null ? ` (이 파일: ${bytesText(actual)})` : ""}`,
+      ENTRY_COUNT: `안에 든 항목이 ${countText(max)}개를 넘습니다.${actual !== null ? ` (이 파일: ${countText(actual)}개)` : ""}`,
+      TOTAL_SIZE: `풀었을 때의 전체 크기가 ${bytesText(max)}를 넘습니다.${actual !== null ? ` (이 파일: ${bytesText(actual)})` : ""}`,
+      ENTRY_SIZE: `풀었을 때 ${bytesText(max)}를 넘는 파일이 있습니다.`,
+    }[error.detail ?? ""];
+    return `열 수 있는 크기를 넘었습니다. ${line ?? ""}`.trim();
+  }
+  return EPUB_TEXTS[error.code] ?? `파일을 읽거나 쓰는 중에 문제가 생겼습니다. (오류 코드: ${error.code})`;
+}

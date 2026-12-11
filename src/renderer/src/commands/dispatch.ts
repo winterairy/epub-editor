@@ -4,6 +4,7 @@ import { reviewDemoState } from "../state/review-demo-state";
 import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
 import { answerCloseRequest, openProjectFolder, showRecent, startNewBook } from "./open-book";
+import { openEpub } from "./open-epub";
 import { saveBook } from "./save";
 
 // 명령 분배(design.md 13.5의 조각 8): 메뉴·단축키·버튼의 명령을 상태와 동작에 잇는다.
@@ -22,7 +23,7 @@ export function runCommand(command: Command): void {
   if (command === "new") void startNewBook();
   else if (command === "openProject") void openProjectFolder();
   else if (command === "open") void showRecent();
-  else if (command === "openEpub") state.setNotice("EPUB 열기는 다음 단계(TASK-14)에서 제공합니다. 지금은 풀어 둔 프로젝트 폴더를 열 수 있습니다.");
+  else if (command === "openEpub") void openEpub();
   else if (command === "import" || command === "export" || command === "help") {
     const book = project().book;
     state.openDialog(command, { title: book.title, author: book.author, language: book.language });
