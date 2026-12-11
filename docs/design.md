@@ -94,7 +94,7 @@ CSS 파일은 코드 편집으로만 엽니다. 이미지 파일은 보기만 �
 
 | 메뉴 | 항목 |
 | --- | --- |
-| 파일 | 새 책… (Ctrl+N), 열기… (Ctrl+O. 최근 프로젝트 대화상자를 엶), DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료. (1단계) 새 책… (Ctrl+N), 프로젝트 열기… (Ctrl+O), EPUB 열기… (Ctrl+Shift+O), 최근 프로젝트…, DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료 |
+| 파일 | 새 책… (Ctrl+N), 열기… (Ctrl+O. 최근 프로젝트 대화상자를 엶), DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료. (1단계) 새 책… (Ctrl+N), 프로젝트 열기… (Ctrl+O), EPUB 열기… (Ctrl+Shift+O), 최근 프로젝트…, DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 이 프로젝트 삭제…, 종료 |
 | 편집 | 책 전체 검색 (Ctrl+Shift+F). 실행 취소·복사 등은 메뉴에 두지 않고 편집기의 키로 처리(D-20) |
 | 보기 | 일반 편집, 코드 편집, 사이드바 표시/숨기기 (Ctrl+B), 하단 패널 표시/숨기기 (Ctrl+J), 미리보기 표시/숨기기 |
 | 책 | 메타데이터·표지·목차(책 설정), 템플릿·스타일 |
@@ -503,7 +503,7 @@ type ErrorCode =
 - `limit.max`는 `shared`의 한도 상수(6.2)와 같은 값입니다. 화면은 이 값으로 문구의 숫자를 만들고 한도를 따로 적어 두지 않습니다.
 - 한 파일이 여러 이유에 걸려도 오류는 하나입니다. 6.2의 검사 순서에서 먼저 걸린 것을 답합니다(한도는 `FILE_SIZE` → `ENTRY_COUNT` → `TOTAL_SIZE` → `ENTRY_SIZE`, 이름 충돌은 `DUPLICATE` → `CASE` → `FILE_AND_FOLDER` → `APP_DIR`). `paths`에는 그 이유에 해당하는 것만 넣습니다.
 
-#### 4.3 IPC 채널 (요청·응답 24개, 이벤트 2개)
+#### 4.3 IPC 채널 (요청·응답 25개, 이벤트 2개)
 
 모든 요청은 `ipcRenderer.invoke`입니다. `S`는 `{ sessionId: string }`을, `L`은 `{ discardUnsaved: boolean }`을 뜻합니다(`L`은 책을 여는 네 요청에 붙으며 뜻은 4.4). 기존 `workspace:load`, `workspace:save` 채널은 없앱니다.
 
@@ -533,6 +533,7 @@ type ErrorCode =
 | 22 | `epub:pickLocation` | `{ epubToken }` | `{ locationToken; displayPath } \| null` | F-11 | 폴더 선택 |
 | 23 | `epub:open` | `L & { epubToken; locationToken?; folderName?: string }` | `Result<ProjectSnapshot>` | F-12~F-16 | |
 | 24 | `epub:cancel` | 없음 | `void` | F-17, AC-14-25 | |
+| 25 | `project:delete` | `S` | `Result<{ displayPath }>` | 2026-12-11 사용자 요청 | 열린 프로젝트 폴더를 Windows 휴지통으로 보냄(`shell.trashItem`. 휴지통을 못 쓰면 실패를 알리고 영구 삭제로 바꾸지 않음). 복구본을 버리고 최근 목록에서 지운 뒤 세션을 닫음. 브라우저 UI 모드는 가상 폴더를 지움 |
 | 이벤트 | `app:close-requested` (main→renderer) | 없음 | | F-04 | |
 | 이벤트 | `epub:progress` (main→renderer) | `{ phase: "inspect" \| "extract" \| "read"; done: number; total: number }` | | F-17 | |
 

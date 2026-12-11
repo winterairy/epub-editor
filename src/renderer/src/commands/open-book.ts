@@ -8,6 +8,7 @@ import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
 import { errorText } from "./errors";
 import { saveBook } from "./save";
+import { clearRichChecks } from "../lib/xhtml/rich-cache";
 
 // 책을 열고 바꾸는 흐름(design.md 4.4, 5.4, AC-01-24~34). 질문 → 다음 단계 → 성공했을 때만 작업 상태를 바꾼다.
 
@@ -121,6 +122,27 @@ export function insertDoc(docs: Doc[], doc: Doc, afterId?: string): Doc[] {
   const firstOfKind = next.findIndex((item) => item.kind === doc.kind);
   next.splice(after >= 0 ? after + 1 : lastOfRole >= 0 ? lastOfRole + 1 : firstOfKind >= 0 ? firstOfKind : next.length, 0, doc);
   return next;
+}
+
+/** 열린 프로젝트 폴더를 휴지통으로 보내고 처음 화면으로 돌아간다(2026-12-11 사용자 요청). */
+export async function deleteCurrentProject(): Promise<void> {
+  const { open, book } = project();
+  if (!open || project().busy) return;
+  const store = projectStore();
+  const answer = await ask({ kind: "deleteProject", title: book.title, displayPath: open.displayPath, unsaved: isDirty(project()), browser: store.kind === "browser" });
+  if (answer !== "confirm") return;
+  const deleted = await busy(() => store.deleteProject({ sessionId: open.sessionId }));
+  if (!deleted) return;
+  if (!deleted.ok) {
+    workbench().setNotice(`프로젝트를 삭제하지 못했습니다: ${errorText(deleted.error)}`);
+    return;
+  }
+  for (const doc of project().docs) if (doc.imageUrl) URL.revokeObjectURL(doc.imageUrl);
+  project().close();
+  workbench().setTabs([], "", null);
+  clearRichChecks();
+  await refreshRecent();
+  workbench().setNotice(`프로젝트를 ${store.kind === "browser" ? "지웠습니다" : "휴지통으로 보냈습니다"} · ${deleted.value.displayPath}`);
 }
 
 export async function refreshRecent(): Promise<void> {

@@ -18,6 +18,8 @@ export const commands = [
   "validate",
   "changes",
   "help",
+  // 파일 메뉴의 "이 프로젝트 삭제…". 열린 프로젝트 폴더를 휴지통으로 보낸다.
+  "deleteProject",
   // 파일 메뉴의 "종료". 창 닫기와 같아서 미저장 질문을 거친다.
   "quit",
 ] as const;

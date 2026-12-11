@@ -22,6 +22,8 @@ export interface StoreRequests {
   pickAndOpen(input: L): Promise<Result<ProjectSnapshot> | null>;
   openRecent(input: L & { id: string }): Promise<Result<ProjectSnapshot>>;
   closeProject(input: S): Promise<void>;
+  /** 열린 프로젝트 폴더를 휴지통으로 보내고(브라우저 UI 모드는 지움) 최근 목록에서 지운 뒤 세션을 닫는다. */
+  deleteProject(input: S): Promise<Result<{ displayPath: string }>>;
   save(input: SaveRequest): Promise<SaveResult>;
   readText(input: S & { path: string }): Promise<Result<ReadTextValue>>;
   readBytes(input: S & { ref: { kind: "file"; path: string } | { kind: "staged"; stageId: string } }): Promise<Result<{ bytes: Uint8Array; mediaType: string }>>;
@@ -56,6 +58,7 @@ export const channelMethods = {
   "project:pickAndOpen": "pickAndOpen",
   "project:openRecent": "openRecent",
   "project:close": "closeProject",
+  "project:delete": "deleteProject",
   "project:save": "save",
   "file:readText": "readText",
   "file:readBytes": "readBytes",

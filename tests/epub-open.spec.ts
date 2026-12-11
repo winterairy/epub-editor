@@ -102,6 +102,7 @@ function memoryPlatform(disk: MemoryDisk = new Map(), userData = new Map()) {
     pickFolder: async () => "",
     pickImages: async () => null,
     pickEpub: async () => picked,
+    trashFolder: async (path: string) => void disk.delete(path),
   };
   const pickEpub = (bytes: Uint8Array, name = "옛 이야기.epub", size = bytes.length) =>
     (picked = { name, parent: "", size, read: async () => (reads++, bytes) });

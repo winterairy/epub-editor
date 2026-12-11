@@ -4,7 +4,7 @@ import { projectState } from "../state/project-state";
 import { reviewDemoState } from "../state/review-demo-state";
 import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
-import { answerCloseRequest, openProjectFolder, showRecent, startNewBook } from "./open-book";
+import { answerCloseRequest, deleteCurrentProject, openProjectFolder, showRecent, startNewBook } from "./open-book";
 import { richCheckFor } from "../lib/xhtml/rich-cache";
 import { richReasonText } from "./errors";
 import { openEpub } from "./open-epub";
@@ -15,7 +15,7 @@ import { saveBook } from "./save";
 const workbench = () => workbenchState.getState();
 const project = () => projectState.getState();
 /** 열린 책이 있어야 하는 명령(AC-01-32). 책이 없으면 아무것도 하지 않는다. */
-const needsBook = new Set<Command>(["save", "export", "settings", "rich", "code", "validate", "changes", "preview", "search"]);
+const needsBook = new Set<Command>(["deleteProject", "save", "export", "settings", "rich", "code", "validate", "changes", "preview", "search"]);
 
 export function runCommand(command: Command): void {
   const state = workbench();
@@ -56,6 +56,7 @@ export function runCommand(command: Command): void {
     state.openPanel("validation");
   } else if (command === "changes") state.openPanel("changes");
   else if (command === "quit") window.close();
+  else if (command === "deleteProject") void deleteCurrentProject();
 }
 
 /** Alt만 눌렀다 떼거나 F10을 누르면 앱 메뉴의 첫 항목으로 포커스를 옮긴다(Windows 메뉴 관례). */

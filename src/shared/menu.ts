@@ -13,6 +13,7 @@ export const menu: { label: string; items: MenuItem[] }[] = [
     { label: "DOCX 가져오기…", command: "import" },
     { label: "저장", command: "save", shortcut: "Ctrl+S", separatorBefore: true },
     { label: "EPUB/PDF 내보내기…", command: "export" },
+    { label: "이 프로젝트 삭제…", command: "deleteProject", separatorBefore: true },
     { label: "종료", command: "quit", desktopOnly: true, separatorBefore: true },
   ] },
   { label: "편집", items: [{ label: "책 전체 검색", command: "search", shortcut: "Ctrl+Shift+F" }] },

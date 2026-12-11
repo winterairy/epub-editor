@@ -267,6 +267,9 @@ function memoryPlatform(disk: MemoryDisk, userData = new Map()) {
     pickFolder: async () => picked,
     pickImages: async () => images,
     pickEpub: async () => null,
+    async trashFolder(path) {
+      disk.delete(path);
+    },
   };
   return { platform, pick: (path: string | null) => (picked = path), images: (value: typeof images) => (images = value), userData };
 }
@@ -391,4 +394,25 @@ test("실제 폴더에서도 저장은 고친 파일만 바꾸고 .txt 같은 �
   expect(await readdir(join(folder, ".epub-studio", "tmp")).catch(() => [])).toEqual([]);
   const moved = value(await session.trashMove(NEW_BOOK.stylePath, undefined));
   expect(await readFile(join(folder, ".epub-studio", "trash", moved.entry.id, "style.css"), "utf8")).toContain("font-family");
+});
+
+test("열린 프로젝트를 삭제하면 폴더를 휴지통으로 보내고 최근 목록에서 지우며 세션을 닫는다", async () => {
+  const disk: MemoryDisk = new Map();
+  const env = memoryPlatform(disk);
+  const backend = createBackend(env.platform);
+  env.pick("");
+  const token = (await backend.pickCreateLocation())!.locationToken;
+  value(await backend.createProject({ discardUnsaved: false, title: "남길 책", locationToken: token }));
+  const doomed = value(await backend.createProject({ discardUnsaved: false, title: "지울 책", locationToken: token }));
+  await backend.setDirty({ dirty: true });
+  expect(value(await backend.deleteProject({ sessionId: doomed.sessionId }))).toEqual({ displayPath: "가상/지울 책" });
+  expect(disk.has("지울 책")).toBe(false);
+  expect(disk.has("남길 책")).toBe(true);
+  expect(backend.current).toBeNull();
+  expect(backend.dirty).toBe(false);
+  const state = await backend.getState();
+  expect(state.recent.map((item) => item.title)).toEqual(["남길 책"]);
+  expect(state.lastOpenId).toBeNull();
+  // 닫힌 세션으로는 다시 지울 수 없다.
+  expect((await backend.deleteProject({ sessionId: doomed.sessionId })).ok).toBe(false);
 });

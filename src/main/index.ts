@@ -4,6 +4,7 @@ import {
   dialog,
   Menu,
   ipcMain,
+  shell,
   type IpcMainInvokeEvent,
 } from "electron";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -12,6 +13,7 @@ import { createBackend, type Backend } from "../core/backend";
 import { channelInputs, eventChannels, fail, type Channel } from "../shared/ipc";
 import { MAX_IMAGE_BYTES } from "../shared/limits";
 import { channelMethods } from "../shared/store-api";
+import { FsError } from "../core/fs-port";
 import { createNodeFs, createNodeLocation } from "./node-fs";
 
 // 프로토타입의 보관 파일(<userData>/local-workspace/workspace-v1.json)은 읽지도 쓰지도 지우지도 않는다(design.md 9절, AC-01-42).
@@ -84,6 +86,14 @@ function nodeBackend(): Backend {
       }
     },
     location: (path) => createNodeLocation(path),
+    // Windows 휴지통으로 보낸다. 휴지통을 쓸 수 없는 위치(네트워크 드라이브 등)면 실패를 그대로 알린다(영구 삭제로 바꾸지 않음).
+    async trashFolder(path) {
+      try {
+        await shell.trashItem(path);
+      } catch {
+        throw new FsError("IO_ERROR", path, "TRASH");
+      }
+    },
     joinPath: (parent, name) => join(parent, name),
     displayPath: (path) => path,
     async pickFolder(purpose) {

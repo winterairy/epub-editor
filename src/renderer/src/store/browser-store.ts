@@ -52,6 +52,13 @@ export async function createBrowserStore(): Promise<ProjectStore> {
       return { fs: createMemoryFs(files, `${BROWSER_LOCATION}/${path}`, (rel, entry) => idb.write(path, rel, entry)), realPath: path };
     },
     location: () => location,
+    // 브라우저 UI 모드에는 휴지통이 없어 가상 폴더를 지운다.
+    async trashFolder(path) {
+      const files = disk.get(path);
+      if (!files || path === USER_DATA) return;
+      for (const rel of [...files.keys()]) await idb.write(path, rel, null);
+      disk.delete(path);
+    },
     joinPath: (_parent, name) => name,
     displayPath: (path) => (path ? `${BROWSER_LOCATION}/${path}` : BROWSER_LOCATION),
     async pickFolder(purpose) {

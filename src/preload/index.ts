@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import { eventChannels, type EpubProgress } from "../shared/ipc";
 import { channelMethods, type ProjectStore } from "../shared/store-api";
 
-// 4.3의 요청 24개를 이름 붙은 함수로만 노출한다. 채널 이름을 받는 범용 invoke·on은 두지 않는다(design.md 1절, 8절).
+// 4.3의 요청 25개를 이름 붙은 함수로만 노출한다. 채널 이름을 받는 범용 invoke·on은 두지 않는다(design.md 1절, 8절).
 const requests = Object.fromEntries(
   Object.entries(channelMethods).map(([channel, method]) => [method, (input?: unknown) => ipcRenderer.invoke(channel, input)]),
 );

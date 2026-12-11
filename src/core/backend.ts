@@ -1,7 +1,7 @@
 // 4.3의 요청 24개를 처리하는 core 쪽 구현. Electron main과 브라우저 UI 모드(BrowserStore)가 같은 코드를 쓴다(8절).
 // 실행 환경마다 다른 것(대화상자, 실제 폴더, 사용자 데이터 폴더)은 Platform으로 받는다.
 
-import type { FsPort, LocationPort } from "./fs-port";
+import { FsError, type FsPort, type LocationPort } from "./fs-port";
 import { checkEpubFileSize, inspectEpub } from "./epub-inspect";
 import { extractEpub } from "./epub-open";
 import { createProject, newBookFolderName } from "./new-book";
@@ -27,6 +27,8 @@ export interface Platform {
   joinPath(parent: string, name: string): string;
   displayPath(path: string): string;
   pickFolder(purpose: "create" | "open" | "epub-location"): Promise<string | null>;
+  /** 프로젝트 폴더를 휴지통으로 보낸다(Windows 휴지통. 되살릴 수 있음). */
+  trashFolder(path: string): Promise<void>;
   pickImages(): Promise<{ name: string; bytes: Uint8Array }[] | null>;
   /** EPUB 파일 하나를 고른다(6.1). 원본은 read로 한 번 읽기만 한다(AC-14-04). */
   pickEpub(): Promise<PickedEpub | null>;
@@ -197,6 +199,28 @@ export function createBackend(platform: Platform): Backend {
     },
     async closeProject({ sessionId }) {
       if (session(sessionId)) current = null;
+    },
+    async deleteProject({ sessionId }) {
+      const open = session(sessionId);
+      if (!open) return stale();
+      const displayPath = platform.displayPath(open.realPath);
+      try {
+        await platform.trashFolder(open.realPath);
+      } catch (error) {
+        return error instanceof FsError ? { ok: false, error: error.toAppError() } : fail("IO_ERROR", { path: displayPath });
+      }
+      // 저장하지 않은 변경도 함께 지우기로 했으므로 복구본을 버린다.
+      await open.recovery.discard().catch(() => undefined);
+      const loaded = await loadState();
+      const removed = loaded.recent.filter((item) => same(item.path, open.realPath)).map((item) => item.id);
+      await saveState({
+        ...loaded,
+        recent: loaded.recent.filter((item) => !removed.includes(item.id)),
+        lastOpenId: loaded.lastOpenId && removed.includes(loaded.lastOpenId) ? null : loaded.lastOpenId,
+      });
+      current = null;
+      dirty = false;
+      return ok({ displayPath });
     },
     async save(request) {
       const open = session(request.sessionId);
