@@ -13,9 +13,11 @@ const groups = [
   { kind: "image", title: "이미지", label: "이미지", choice: "이미지…", add: "이미지 가져오기…", icon: PhotoIcon },
 ] as const;
 
-export function ResourceExplorer({ title, docs, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge }: {
+export function ResourceExplorer({ title, docs, codeOnly, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge }: {
   title: string;
   docs: Doc[];
+  /** 코드 편집 전용인 본문 파일(AC-04-17). */
+  codeOnly?: ReadonlySet<string>;
   trash: (TrashItem & { kind: DocKind })[];
   activeId: string;
   onOpen: (id: string) => void;
@@ -78,6 +80,7 @@ export function ResourceExplorer({ title, docs, trash, activeId, onOpen, onAdd, 
                     onClick={() => onOpen(doc.id)} onContextMenu={(event) => { returnFocus.current = event.currentTarget; }}>
                     <Icon className={`file-icon size-4 ${kind === "css" ? "css" : ""}`} aria-hidden="true" />
                     <span className="page-name">{doc.name}</span>
+                    {codeOnly?.has(doc.id) && <span className="code-only-badge" title="코드 편집 전용">코드<span className="sr-only"> 편집 전용</span></span>}
                     {isDirtyDoc(doc) && <span className="dirty-dot" aria-label="저장하지 않음">●</span>}
                   </Button>
                 </ContextMenu.Trigger>

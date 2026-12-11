@@ -1054,3 +1054,25 @@ dialog p {
 .status-warning {
   color: var(--warning);
 }
+
+/* 코드 편집 전용 안내(AC-04-11, 18). 색만으로 구분하지 않도록 굵은 머리말을 둔다. */
+.code-only-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--warning-subtle, #3a3320);
+  border-bottom: 1px solid var(--line);
+}
+.tiptap img {
+  max-width: 100%;
+  height: auto;
+}
+.code-only-badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}

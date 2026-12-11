@@ -4,8 +4,9 @@ import { TabsList, TabsTrigger } from "../ui/tabs";
 import { IconButton } from "../IconButton";
 
 // 열린 파일의 탭. 바깥의 Tabs(편집 영역 전체)가 활성 탭을 정한다.
-export function FileTabs({ tabs, activeId, onClose }: {
+export function FileTabs({ tabs, codeOnly, activeId, onClose }: {
   tabs: Doc[];
+  codeOnly: ReadonlySet<string>;
   activeId: string;
   onClose: (id: string) => void;
 }) {
@@ -18,6 +19,7 @@ export function FileTabs({ tabs, activeId, onClose }: {
         >
           <TabsTrigger value={doc.id}>
             {doc.kind === "image" ? <PhotoIcon aria-hidden="true" /> : doc.kind === "css" ? <CodeBracketIcon aria-hidden="true" /> : <DocumentTextIcon aria-hidden="true" />} {doc.name}
+            {codeOnly?.has(doc.id) && <span className="code-only-badge" title="코드 편집 전용">코드<span className="sr-only"> 편집 전용</span></span>}
             {isDirtyDoc(doc) && " ●"}
           </TabsTrigger>
           <IconButton

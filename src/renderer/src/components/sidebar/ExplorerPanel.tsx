@@ -4,9 +4,10 @@ import { ResourceExplorer } from "../ResourceExplorer";
 import { Button } from "../ui/button";
 
 // 책 탐색기 사이드바: 항목 목록과 휴지통, 책 정보 설정 버튼.
-export function ExplorerPanel({ title, docs, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge, onSettings }: {
+export function ExplorerPanel({ title, docs, codeOnly, trash, activeId, onOpen, onAdd, onDuplicate, onDelete, onRestore, onPurge, onSettings }: {
   title: string;
   docs: Doc[];
+  codeOnly: ReadonlySet<string>;
   trash: (TrashItem & { kind: DocKind })[];
   activeId: string;
   onOpen: (id: string) => void;
@@ -19,7 +20,7 @@ export function ExplorerPanel({ title, docs, trash, activeId, onOpen, onAdd, onD
 }) {
   return (
     <>
-      <ResourceExplorer title={title} docs={docs} trash={trash} activeId={activeId}
+      <ResourceExplorer title={title} docs={docs} codeOnly={codeOnly} trash={trash} activeId={activeId}
         onOpen={onOpen} onAdd={onAdd} onDuplicate={onDuplicate} onDelete={onDelete} onRestore={onRestore} onPurge={onPurge} />
       <Button variant="ghost" className="sidebar-action" onClick={onSettings}>
         책 정보 설정

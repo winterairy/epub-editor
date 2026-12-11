@@ -1,3 +1,5 @@
+import { basename } from "../../../shared/paths";
+import type { Reason } from "../lib/xhtml/check";
 import type { AppError } from "../../../shared/ipc";
 
 // 4.2의 오류 코드를 화면 문구로 바꾼다. 실제 파일을 찾아야 할 때는 경로를 함께 보여 준다(3.4).
@@ -82,4 +84,29 @@ export function epubErrorText(error: AppError, folderName = ""): string {
     return `열 수 있는 크기를 넘었습니다. ${line ?? ""}`.trim();
   }
   return EPUB_TEXTS[error.code] ?? `파일을 읽거나 쓰는 중에 문제가 생겼습니다. (오류 코드: ${error.code})`;
+}
+
+// ---- 일반 편집을 막은 이유(design.md 7.4의 Reason) ----
+
+const NODE_NAMES: Record<string, string> = { comment: "주석", cdata: "CDATA 구간", pi: "처리 지시문" };
+
+/** 코드 편집 전용인 이유. 위치를 알면 줄과 칸을 붙인다. */
+export function richReasonText(reason: Reason): string {
+  const at = reason.line ? ` (${reason.line}번째 줄${reason.column ? ` ${reason.column}번째 칸` : ""})` : "";
+  switch (reason.code) {
+    case "XML_ERROR": return `XHTML 문법 오류가 있습니다${at}.${reason.detail ? ` ${reason.detail}` : ""}`;
+    case "NO_BODY": return "본문(<body>)을 찾지 못했습니다.";
+    case "BLOCKED_ELEMENT": return `일반 편집이 지원하지 않는 <${reason.name}> 요소가 있습니다${at}.`;
+    case "BLOCKED_ATTRIBUTE": return `일반 편집이 보존하지 못하는 ${reason.name} 속성이 있습니다${at}.`;
+    case "BLOCKED_NODE": return `본문 안에 ${NODE_NAMES[reason.name ?? ""] ?? reason.name}이 있습니다${at}.`;
+    case "WHITESPACE_CSS": {
+      const where = reason.detail === "LINKED_CSS" ? `${basename(reason.path ?? "")}${reason.line ? `의 ${reason.line}번째 줄` : ""}`
+        : reason.detail === "HEAD_STYLE" ? `문서 머리의 <style>${at}` : `요소의 style 속성${at}`;
+      return `공백이나 줄바꿈의 표시 방식을 바꾸는 CSS(${reason.name})가 적용되어 있습니다: ${where}.`;
+    }
+    case "ROUNDTRIP_MISMATCH":
+      return reason.detail === "INLINE_NESTING"
+        ? `서식 요소가 겹친 순서를 일반 편집이 그대로 유지할 수 없습니다${at}.`
+        : `일반 편집이 원래 구조를 그대로 유지할 수 없는 부분이 있습니다${at}.`;
+  }
 }

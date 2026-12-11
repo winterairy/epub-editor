@@ -5,6 +5,8 @@ import { reviewDemoState } from "../state/review-demo-state";
 import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
 import { answerCloseRequest, openProjectFolder, showRecent, startNewBook } from "./open-book";
+import { richCheckFor } from "../lib/xhtml/rich-cache";
+import { richReasonText } from "./errors";
 import { openEpub } from "./open-epub";
 import { saveBook } from "./save";
 
@@ -42,7 +44,12 @@ export function runCommand(command: Command): void {
       state.setNotice("일반 편집은 책 페이지에서 사용할 수 있습니다.");
       return;
     }
-    if (command === "rich") state.setNotice("일반 편집은 기본 문서 요소만 지원합니다. 지원하지 않는 태그는 코드 편집에서 고치세요.");
+    // 코드 편집 전용인 본문 파일은 내용을 건드리지 않고 이유만 알린다(AC-04-14). 판별은 지금 내용으로 한다(AC-04-15).
+    const check = command === "rich" && active?.kind === "html" ? richCheckFor(active, project().docs) : null;
+    if (check && !check.ok) {
+      state.setNotice(`이 파일은 코드 편집으로만 고칠 수 있습니다. ${richReasonText(check.reasons[0])}`);
+      return;
+    }
     state.setMode(command);
   } else if (command === "validate") {
     reviewDemoState.getState().runValidation();

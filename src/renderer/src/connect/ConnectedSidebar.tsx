@@ -10,6 +10,7 @@ import { runCommand } from "../commands/dispatch";
 import type { DocKind } from "../lib/documents";
 import { useProject } from "../state/project-state";
 import { SIDEBAR_WIDTH, useWorkbench } from "../state/workbench-state";
+import { useCodeOnly } from "./use-code-only";
 
 const kindOfRole = (role: string): DocKind => (role === "image" ? "image" : role === "style" ? "css" : "html");
 
@@ -27,6 +28,7 @@ export function ConnectedSidebar() {
   const title = useProject((s) => s.book.title);
   const docs = useProject((s) => s.docs);
   const trashEntries = useProject((s) => s.trash);
+  const codeOnly = useCodeOnly(docs);
   if (!open) return null;
   const trashItems = trashEntries.map((entry) => ({
     id: entry.id, name: entry.displayName ?? basename(entry.originalPath), path: entry.originalPath, kind: kindOfRole(entry.role),
@@ -41,7 +43,7 @@ export function ConnectedSidebar() {
       onResize={setSidebarWidth}
     >
       {activity === "explorer" && (
-        <ExplorerPanel title={title} docs={docs} trash={trashItems} activeId={activeId}
+        <ExplorerPanel title={title} docs={docs} codeOnly={codeOnly} trash={trashItems} activeId={activeId}
           onOpen={openDoc} onAdd={(kind, afterId) => addDocument(kind, afterId)}
           onDuplicate={(id) => {
             const doc = docs.find((item) => item.id === id);

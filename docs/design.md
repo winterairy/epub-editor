@@ -791,7 +791,7 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 | 편집 등급 전체 (`p`, `h1`~`h6`, `ul`/`ol`/`li`, `blockquote`, `hr`, `br`, `strong`/`b`, `em`/`i`, `u`, `s`, `code`, `pre`) | 가능 | 7.2의 보완이 전제. `pre` 안에 인라인 요소가 있거나, `code`와 다른 서식이 겹치거나, `li`가 글 없이 블록으로 시작하면 왕복 검사에서 걸려 차단됨 |
 | 보존 등급의 묶음 요소 (`div`, `section`, `article`, `aside`, `header`, `footer`, `figure`, `figcaption`) | 가능 | 글과 블록이 섞인 묶음도 암시적 문단으로 처리. 빈 묶음 요소 안에는 커서를 둘 수 없음 |
 | 보존 등급의 `img` | 가능 | 지울 수는 있음(사용자의 편집). 바꾸기는 TASK-07 |
-| 보존 등급의 인라인 (`span`, `a`, `sup`, `sub`, `small`) | **부분 가능** | ProseMirror의 마크는 글자마다 "순서 없는 집합"이라 중첩 순서를 스키마 순서로 다시 정합니다. 원문의 중첩 순서가 스키마 순서와 같으면 보존되고, 다르면(`<em><span>…</span></em>`처럼 서식이 `span`을 감싼 경우 등) 왕복 검사에서 걸려 **그 파일이 차단**됩니다. 속성이 같은 이웃 요소 둘(`<span class="a">가</span><span class="a">나</span>`)도 하나로 합쳐져 차단됩니다 |
+| 보존 등급의 인라인 (`span`, `a`, `sup`, `sub`, `small`) | **부분 가능** | ProseMirror의 마크는 글자마다 "순서 없는 집합"이라 중첩 순서를 스키마 순서로 다시 정합니다. 원문의 중첩 순서가 스키마 순서와 같으면 보존되고(구현: 링크가 가장 바깥, 그다음 `span`·`small`·`sup`·`sub`, 그 안에 서식 요소), 다르면(`<em><span>…</span></em>`처럼 서식이 `span`을 감싼 경우 등) 왕복 검사에서 걸려 **그 파일이 차단**됩니다. 속성이 같은 이웃 요소 둘(`<span class="a">가</span><span class="a">나</span>`)도 하나로 합쳐져 차단됩니다 |
 | 보존하는 속성 | 가능 | `xattrs`로 순서까지 보존 |
 | `style`, `data-*`, `role`, `aria-*` 속성 (D-13으로 보존 확정) | 가능 | `xattrs`에 다른 보존 속성과 같이 담습니다(AC-04-31). `style` 값이 공백의 뜻이나 표시 방식을 바꾸면 7.5의 검사에 걸려 그 파일은 차단됩니다(AC-04-29) |
 | 위에 없는 속성 (`on*` 이벤트 속성, 다른 이름공간 접두사가 붙은 속성, `xmlns` 등) | 차단 | 지원 표에 없으므로 7.4의 3단계에서 걸립니다(AC-04-12) |
@@ -802,7 +802,7 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 
 #### 7.4 판별 (F-21, A-15)
 
-`checkRichEditable(text, cssFiles)`가 `{ ok: true }` 또는 `{ ok: false, reasons: Reason[] }`를 돌려줍니다. `cssFiles`는 그 본문 파일의 `head`가 연결한 프로젝트 안의 CSS 파일 `{ path, text }[]`이며 `text`는 편집 중인 지금 내용입니다(코드 편집기에 보이는 줄 번호와 맞추기 위해). 앞 단계가 실패하면 뒤는 하지 않습니다.
+`checkRichEditable(text, path, readCss)`(`lib/xhtml/check.ts`)가 `{ ok: true, doc, parts, baseline }` 또는 `{ ok: false, reasons: Reason[] }`를 돌려줍니다. `path`는 본문 파일의 프로젝트 기준 경로이고, 판별은 `head`가 연결한 CSS를 이 경로로 찾아 `readCss(path)`로 편집 중인 지금 내용을 받습니다(코드 편집기에 보이는 줄 번호와 맞추기 위해). 결과는 `lib/xhtml/rich-cache.ts`가 본문과 연결 CSS의 내용별로 기억합니다. 앞 단계가 실패하면 뒤는 하지 않습니다.
 
 ```ts
 type ReasonCode = "XML_ERROR" | "NO_BODY" | "BLOCKED_ELEMENT" | "BLOCKED_ATTRIBUTE" | "BLOCKED_NODE"
