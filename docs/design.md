@@ -30,7 +30,7 @@ VS Code 같은 코드 에디터와 비슷한 어두운 작업실 구조입니다
 
 | 영역 | 구성과 동작 |
 | --- | --- |
-| 메뉴바 | Electron에서는 네이티브 메뉴. 브라우저 UI 개발에서는 화면 위쪽의 대체 메뉴(주요 명령만) |
+| 메뉴바 | 앱 제목 줄 안의 앱 메뉴. Electron과 브라우저 UI 개발 모두 같은 메뉴(D-20). Electron에서는 Windows 제목 표시줄을 숨기고 창 버튼만 Windows가 겹쳐 그림 |
 | 활동 바 | 책 탐색기, 전체 검색, 미디어, 템플릿 전환과 책 설정 버튼. 선택된 항목을 다시 누르면 사이드바를 접음 |
 | 사이드바 | 선택한 기능의 목록. 접기와 너비 조절 |
 | 파일 탭 | 열어 둔 본문·스타일·이미지 파일의 선택과 닫기. 미저장 변경이 있는 파일에 ● 표시 |
@@ -90,20 +90,22 @@ CSS 파일은 코드 편집으로만 엽니다. 이미지 파일은 보기만 �
 
 ## 메뉴와 단축키
 
-확정한 메뉴(Electron 네이티브 메뉴):
+확정한 메뉴(앱 메뉴. 정의는 `src/shared/menu.ts` 한 곳, D-20):
 
 | 메뉴 | 항목 |
 | --- | --- |
-| 파일 | 새 책… (Ctrl+N), 열기… (Ctrl+O. 최근 프로젝트 대화상자를 엶), DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료. (1단계) 새 책… (Ctrl+N), 프로젝트 열기… (Ctrl+O), EPUB 열기… (Ctrl+Shift+O), 최근 프로젝트…, DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료 |
-| 편집 | 실행 취소, 다시 실행, 잘라내기, 복사, 붙여넣기, 책 전체 검색 (Ctrl+Shift+F) |
+| 파일 | 새 책… (Ctrl+N), 열기… (Ctrl+O. 최근 프로젝트 대화상자를 엶), DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 종료. (1단계) 새 책… (Ctrl+N), 프로젝트 열기… (Ctrl+O), EPUB 열기… (Ctrl+Shift+O), 최근 프로젝트…, DOCX 가져오기…, 저장 (Ctrl+S), EPUB/PDF 내보내기…, 이 프로젝트 삭제…, 종료 |
+| 편집 | 책 전체 검색 (Ctrl+Shift+F). 실행 취소·복사 등은 메뉴에 두지 않고 편집기의 키로 처리(D-20) |
 | 보기 | 일반 편집, 코드 편집, 사이드바 표시/숨기기 (Ctrl+B), 하단 패널 표시/숨기기 (Ctrl+J), 미리보기 표시/숨기기 |
 | 책 | 메타데이터·표지·목차(책 설정), 템플릿·스타일 |
 | 도구 | 책 검증, 변경 내용 확인 |
 | 도움말 | 사용 안내·앱 정보 |
 
-- 브라우저 대체 메뉴는 주요 명령만 담습니다. 편집 메뉴에는 책 전체 검색만 있고, 보기 메뉴에 일반 편집/코드 편집이 없으며, 단축키는 Ctrl+S, Ctrl+B, Ctrl+J만 처리합니다.
+- 단축키는 renderer가 창 전체에서 먼저(캡처 단계) 받아 명령으로 보냅니다. 그래서 코드 편집기나 일반 편집기에 포커스가 있어도 앱 단축키가 먼저 처리됩니다.
+- Alt만 눌렀다 떼거나 F10을 누르면 첫 메뉴("파일")로 포커스가 가고 방향키로 움직입니다.
+- 브라우저 UI 모드에서는 브라우저가 가져가는 Ctrl+N, Ctrl+O, Ctrl+Shift+O를 처리하지도 표시하지도 않고, "종료" 항목이 없습니다.
 - (1단계) Ctrl+O의 뜻이 "최근 프로젝트 대화상자 열기"에서 "프로젝트 열기"(폴더 선택)로 바뀝니다. 최근 프로젝트는 메뉴의 하위 목록으로 펼치지 않고, "최근 프로젝트…" 항목이 지금과 같은 대화상자를 엽니다(이유는 구조 설계 ADR-14). 항목의 순서와 문구는 디자인 명세가 정합니다.
-- (1단계) "EPUB 열기…"의 단축키는 Ctrl+Shift+O입니다(사용자 확정 2026-12-08, AC-14-32). 코드 편집기(Monaco)가 같은 키에 걸어 둔 "기호로 이동"은 뗍니다. 브라우저 대체 메뉴는 이 키를 처리하지도 표시하지도 않습니다(Chrome이 가져감). 자세한 것은 구조 설계 4.3.
+- (1단계) "EPUB 열기…"의 단축키는 Ctrl+Shift+O입니다(사용자 확정 2026-12-08, AC-14-32). 코드 편집기(Monaco)가 같은 키에 건 "기호로 이동"보다 앱 단축키가 먼저 받습니다. 브라우저 UI 모드는 이 키를 처리하지도 표시하지도 않습니다(Chrome이 가져감). 자세한 것은 구조 설계 4.3.
 - 대화상자는 Escape로 닫고, 닫으면 포커스가 열기 전 위치로 돌아갑니다.
 - 적용할 수 없는 명령(예: CSS 파일에서 일반 편집)은 지금은 안내 문구로 알립니다. 비활성화로 바꿀지는 미정입니다([개발 계획 U-13](development-tasks.md#6-미정-사항)).
 
@@ -501,7 +503,7 @@ type ErrorCode =
 - `limit.max`는 `shared`의 한도 상수(6.2)와 같은 값입니다. 화면은 이 값으로 문구의 숫자를 만들고 한도를 따로 적어 두지 않습니다.
 - 한 파일이 여러 이유에 걸려도 오류는 하나입니다. 6.2의 검사 순서에서 먼저 걸린 것을 답합니다(한도는 `FILE_SIZE` → `ENTRY_COUNT` → `TOTAL_SIZE` → `ENTRY_SIZE`, 이름 충돌은 `DUPLICATE` → `CASE` → `FILE_AND_FOLDER` → `APP_DIR`). `paths`에는 그 이유에 해당하는 것만 넣습니다.
 
-#### 4.3 IPC 채널 (요청·응답 24개, 이벤트 3개)
+#### 4.3 IPC 채널 (요청·응답 25개, 이벤트 2개)
 
 모든 요청은 `ipcRenderer.invoke`입니다. `S`는 `{ sessionId: string }`을, `L`은 `{ discardUnsaved: boolean }`을 뜻합니다(`L`은 책을 여는 네 요청에 붙으며 뜻은 4.4). 기존 `workspace:load`, `workspace:save` 채널은 없앱니다.
 
@@ -531,7 +533,7 @@ type ErrorCode =
 | 22 | `epub:pickLocation` | `{ epubToken }` | `{ locationToken; displayPath } \| null` | F-11 | 폴더 선택 |
 | 23 | `epub:open` | `L & { epubToken; locationToken?; folderName?: string }` | `Result<ProjectSnapshot>` | F-12~F-16 | |
 | 24 | `epub:cancel` | 없음 | `void` | F-17, AC-14-25 | |
-| 이벤트 | `editor:command` (main→renderer) | `Command` | | 기존. `shared/commands`에 `openProject`, `openEpub` 추가. 기존 `open`은 최근 프로젝트 대화상자를 여는 명령으로 남김 | |
+| 25 | `project:delete` | `S` | `Result<{ displayPath }>` | 2026-12-11 사용자 요청 | 열린 프로젝트 폴더를 Windows 휴지통으로 보냄(`shell.trashItem`. 휴지통을 못 쓰면 실패를 알리고 영구 삭제로 바꾸지 않음). 복구본을 버리고 최근 목록에서 지운 뒤 세션을 닫음. 브라우저 UI 모드는 가상 폴더를 지움 |
 | 이벤트 | `app:close-requested` (main→renderer) | 없음 | | F-04 | |
 | 이벤트 | `epub:progress` (main→renderer) | `{ phase: "inspect" \| "extract" \| "read"; done: number; total: number }` | | F-17 | |
 
@@ -571,8 +573,8 @@ type RecoveryState = { book: SaveRequest["book"] | null; creates: SaveRequest["c
 
 "EPUB 열기…"의 단축키 Ctrl+Shift+O(AC-14-32):
 
-- Electron: 네이티브 메뉴 항목의 단축키(accelerator)로 등록합니다. renderer의 키 처리에는 넣지 않습니다(Ctrl+N, Ctrl+O와 같은 방식).
-- 코드 편집기: Monaco는 Ctrl+Shift+O를 "기호로 이동"(`editor.action.quickOutline`)에 씁니다. 편집기를 만들 때 이 키 연결을 떼어, 코드 편집기에 포커스가 있어도 Monaco가 키를 가져가거나 기호 목록을 띄우지 않게 합니다. "기호로 이동" 기능은 1단계에서 쓰지 않습니다. 떼는 자리는 `CodeEditor`(13.4)이고 새 의존성은 없습니다. 확인 필요: 지금 쓰는 Monaco 버전에서 기본 키 연결을 떼는 방법(키 연결 규칙 추가)과 명령 이름.
+- Electron: renderer의 단축키 처리가 받습니다(D-20. 네이티브 메뉴는 없음).
+- 코드 편집기: Monaco는 Ctrl+Shift+O를 "기호로 이동"에 씁니다. 앱 단축키가 캡처 단계에서 먼저 받아 전파를 멈추므로 Monaco에는 키가 가지 않습니다.
 - 브라우저 UI 모드: Chrome이 Ctrl+Shift+O(북마크 관리자)를 가져가므로 이 키를 처리하지 않고 대체 메뉴에도 단축키 글을 보이지 않습니다(Ctrl+N, Ctrl+O와 같음). 명령 자체는 메뉴와 시작 화면의 버튼으로 실행합니다. 그래서 이 단축키는 브라우저 화면 테스트(8절의 ②)로 검증하지 못합니다.
 - Windows에서 확인: 코드 편집기와 일반 편집기에 포커스가 있을 때 메뉴 단축키가 편집기보다 먼저 처리되어 EPUB 열기가 실행되는지, 한글 조합 중에 눌렀을 때의 동작(C-06).
 
@@ -790,7 +792,7 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 | 편집 등급 전체 (`p`, `h1`~`h6`, `ul`/`ol`/`li`, `blockquote`, `hr`, `br`, `strong`/`b`, `em`/`i`, `u`, `s`, `code`, `pre`) | 가능 | 7.2의 보완이 전제. `pre` 안에 인라인 요소가 있거나, `code`와 다른 서식이 겹치거나, `li`가 글 없이 블록으로 시작하면 왕복 검사에서 걸려 차단됨 |
 | 보존 등급의 묶음 요소 (`div`, `section`, `article`, `aside`, `header`, `footer`, `figure`, `figcaption`) | 가능 | 글과 블록이 섞인 묶음도 암시적 문단으로 처리. 빈 묶음 요소 안에는 커서를 둘 수 없음 |
 | 보존 등급의 `img` | 가능 | 지울 수는 있음(사용자의 편집). 바꾸기는 TASK-07 |
-| 보존 등급의 인라인 (`span`, `a`, `sup`, `sub`, `small`) | **부분 가능** | ProseMirror의 마크는 글자마다 "순서 없는 집합"이라 중첩 순서를 스키마 순서로 다시 정합니다. 원문의 중첩 순서가 스키마 순서와 같으면 보존되고, 다르면(`<em><span>…</span></em>`처럼 서식이 `span`을 감싼 경우 등) 왕복 검사에서 걸려 **그 파일이 차단**됩니다. 속성이 같은 이웃 요소 둘(`<span class="a">가</span><span class="a">나</span>`)도 하나로 합쳐져 차단됩니다 |
+| 보존 등급의 인라인 (`span`, `a`, `sup`, `sub`, `small`) | **부분 가능** | ProseMirror의 마크는 글자마다 "순서 없는 집합"이라 중첩 순서를 스키마 순서로 다시 정합니다. 원문의 중첩 순서가 스키마 순서와 같으면 보존되고(구현: 링크가 가장 바깥, 그다음 `span`·`small`·`sup`·`sub`, 그 안에 서식 요소), 다르면(`<em><span>…</span></em>`처럼 서식이 `span`을 감싼 경우 등) 왕복 검사에서 걸려 **그 파일이 차단**됩니다. 속성이 같은 이웃 요소 둘(`<span class="a">가</span><span class="a">나</span>`)도 하나로 합쳐져 차단됩니다 |
 | 보존하는 속성 | 가능 | `xattrs`로 순서까지 보존 |
 | `style`, `data-*`, `role`, `aria-*` 속성 (D-13으로 보존 확정) | 가능 | `xattrs`에 다른 보존 속성과 같이 담습니다(AC-04-31). `style` 값이 공백의 뜻이나 표시 방식을 바꾸면 7.5의 검사에 걸려 그 파일은 차단됩니다(AC-04-29) |
 | 위에 없는 속성 (`on*` 이벤트 속성, 다른 이름공간 접두사가 붙은 속성, `xmlns` 등) | 차단 | 지원 표에 없으므로 7.4의 3단계에서 걸립니다(AC-04-12) |
@@ -801,11 +803,11 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 
 #### 7.4 판별 (F-21, A-15)
 
-`checkRichEditable(text, cssFiles)`가 `{ ok: true }` 또는 `{ ok: false, reasons: Reason[] }`를 돌려줍니다. `cssFiles`는 그 본문 파일의 `head`가 연결한 프로젝트 안의 CSS 파일 `{ path, text }[]`이며 `text`는 편집 중인 지금 내용입니다(코드 편집기에 보이는 줄 번호와 맞추기 위해). 앞 단계가 실패하면 뒤는 하지 않습니다.
+`checkRichEditable(text, path, readCss)`(`lib/xhtml/check.ts`)가 `{ ok: true, doc, parts, baseline }` 또는 `{ ok: false, reasons: Reason[] }`를 돌려줍니다. `path`는 본문 파일의 프로젝트 기준 경로이고, 판별은 `head`가 연결한 CSS를 이 경로로 찾아 `readCss(path)`로 편집 중인 지금 내용을 받습니다(코드 편집기에 보이는 줄 번호와 맞추기 위해). 결과는 `lib/xhtml/rich-cache.ts`가 본문과 연결 CSS의 내용별로 기억합니다. 앞 단계가 실패하면 뒤는 하지 않습니다.
 
 ```ts
 type ReasonCode = "XML_ERROR" | "NO_BODY" | "BLOCKED_ELEMENT" | "BLOCKED_ATTRIBUTE" | "BLOCKED_NODE"
-                | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH";
+                | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH" | "OUTSIDE_SPINE";
 type Reason = { code: ReasonCode; line: number | null; column: number | null;
                 name?: string; path?: string; detail?: string };
 ```
@@ -821,6 +823,7 @@ type Reason = { code: ReasonCode; line: number | null; column: number | null;
 | `BLOCKED_NODE` | `comment`(주석) / `cdata`(CDATA 구간) / `pi`(처리 지시문) | | | 그 토큰의 시작 |
 | `WHITESPACE_CSS` | 걸린 CSS 속성: `white-space` / `display` | 규칙이 있는 곳: `LINKED_CSS`(연결된 CSS 파일) / `HEAD_STYLE`(`head`의 `style`) / `STYLE_ATTR`(요소의 `style` 속성) | `LINKED_CSS`일 때만 그 CSS 파일의 프로젝트 기준 경로 | `LINKED_CSS`는 그 CSS 파일 안의 규칙 위치, `HEAD_STYLE`은 본문 파일 안의 규칙 위치(찾지 못하면 그 `<style>` 태그), `STYLE_ATTR`은 그 요소의 여는 태그. 규칙 위치를 찾는 방법과 한계는 7.5 |
 | `ROUNDTRIP_MISMATCH` | | 인라인 중첩이 원인이면 `INLINE_NESTING`, 아니면 없음 | | 처음 다른 요소 |
+| `OUTSIDE_SPINE` | | | | `null`. 읽기 순서 밖의 XHTML(목차 문서 등, AC-14-29). 판별 단계를 거치지 않고 바로 이 이유 |
 
 | # | 단계 | 걸리면 | AC |
 | --- | --- | --- | --- |
@@ -895,18 +898,16 @@ type Reason = { code: ReasonCode; line: number | null; column: number | null;
 ### 8. 브라우저 UI 모드 (A-07)
 
 - renderer는 저장을 `ProjectStore` 인터페이스로만 씁니다. 이 인터페이스는 4.3의 채널과 같은 이름·입출력을 가진 함수 묶음입니다(`window.desktop`의 타입과 동일).
-- 4.3의 이벤트 3개는 **구독 함수**로 이 인터페이스에 들어갑니다. 모두 듣는 함수를 받아 구독을 끊는 함수를 돌려줍니다. preload도 이벤트마다 이름 붙은 구독 함수 하나씩만 노출하고 채널 이름을 받는 범용 `on(channel)`은 두지 않습니다(1절의 preload 규칙).
+- 4.3의 이벤트 2개는 **구독 함수**로 이 인터페이스에 들어갑니다. 모두 듣는 함수를 받아 구독을 끊는 함수를 돌려줍니다. preload도 이벤트마다 이름 붙은 구독 함수 하나씩만 노출하고 채널 이름을 받는 범용 `on(channel)`은 두지 않습니다(1절의 preload 규칙).
 
   ```ts
-  onCommand(listener: (command: Command) => void): () => void;                  // editor:command
   onCloseRequested(listener: () => void): () => void;                           // app:close-requested
   onEpubProgress(listener: (progress: EpubProgress) => void): () => void;       // epub:progress의 { phase, done, total }
-  readonly kind: "electron" | "browser";                                        // 대체 메뉴를 그릴지 등 실행 환경 구분
+  readonly kind: "electron" | "browser";                                        // 브라우저가 가져가는 단축키를 뺄지 등 실행 환경 구분
   ```
 
   | 구독 함수 | `ElectronStore` | `BrowserStore` |
   | --- | --- | --- |
-  | `onCommand` | 네이티브 메뉴가 보낸 명령을 전달 | 부르지 않음. 네이티브 메뉴가 없고 대체 메뉴는 renderer의 명령 계층을 직접 부름 |
   | `onCloseRequested` | main이 창 닫기를 막고 보낸 요청을 전달 | 부르지 않음. `app:setDirty`로 받은 값이 `true`면 `beforeunload`에서 브라우저의 기본 확인을 띄움(앱 화면의 질문은 띄울 수 없음) |
   | `onEpubProgress` | main의 진행 이벤트를 전달 | `core`의 진행 콜백을 그대로 전달 |
 - `ElectronStore`: `window.desktop`을 그대로 부릅니다.
@@ -988,7 +989,7 @@ type Reason = { code: ReasonCode; line: number | null; column: number | null;
 | R-16 | 배포 빌드의 CSP `connect-src`에 개발용 `ws://127.0.0.1:*`가 남아 있음(기존) | 낮음 | 보안 단계 확인 |
 | R-17 | `WHITESPACE_CSS`에 걸린 규칙의 줄 위치를 원문에서 찾지 못할 수 있음(7.5. 브라우저가 선택자 표기를 바꿔 주는 경우, 같은 선택자가 여러 번 나오는 경우는 첫 번째를 가리킴). 실행해 확인하지 않음 | 안내가 파일 이름까지만 나오거나 같은 선택자의 다른 블록을 가리킴 | 차단 판단 자체는 영향 없음. 위치가 `null`일 때의 문구를 디자인 명세에 둠 |
 | R-18 | 선택 토큰이 실패·취소 뒤에도 main에 남음(4.1. 대화상자를 닫았다는 것을 main에 알리지 않음) | 손상된 renderer가 마지막으로 고른 위치에 새 폴더 만들기를 다시 요청할 수 있음 | 종류마다 최근 하나만 유효하고, 성공 한 번·세션 교체·창 닫기에 폐기. 만들 수 있는 것은 사용자가 직접 고른 폴더 바로 아래의 새 폴더 하나뿐. 보안 단계에서 확인 |
-| R-19 | **미해결.** 복구본 키가 폴더 경로라(5.4), 비정상 종료 뒤 그 폴더를 지우고 같은 위치·같은 이름으로 새 책을 만들거나 EPUB을 풀면 옛 책의 복구본이 새 책에 제안됨 | 다른 책의 편집 내용이 복구로 올라올 수 있음 | 이번 보완에서 정하지 않음. 안: `project:create`와 `epub:open`으로 방금 만든 폴더는 그 키에 남은 복구본을 제안하지 않음(`recovery: null`). 남은 복구본을 지울지 둘지는 사용자 판단이 필요 |
+| R-19 | **해결(D-19).** 복구본 키가 폴더 경로라(5.4), 비정상 종료 뒤 그 폴더를 지우고 같은 위치·같은 이름으로 새 책을 만들거나 EPUB을 풀면 옛 책의 복구본이 새 책에 제안될 수 있음 | 다른 책의 편집 내용이 복구로 올라올 수 있음 | `project:create`와 `epub:open`으로 방금 만든 폴더는 그 키에 남은 복구본을 제안하지 않음(`recovery: null`). 남은 옛 복구본은 지우지 않고 둠. 새 책에서 첫 복구본을 쓸 때 같은 키의 옛 복구본을 덮어쓰지 않도록, 옛 복구본이 있으면 먼저 `recovery/` 아래 다른 이름으로 옮겨 보관함(정리는 TASK-05) |
 
 후속 Task를 막지 않는지: TASK-02(순서·이름 변경)는 `spine`과 `displayNames`를 고치고 경로가 바뀌면 `displayNames`의 키를 옮깁니다. TASK-05는 `baseHash`와 5.3의 교체 함수에 붙습니다. TASK-06·07은 이미지 보관(`blobs/`)과 `creates`를 씁니다. TASK-09는 `.epub-studio/`를 뺀 폴더를 그대로 묶으면 되어 "고치지 않은 책을 내보내면 안의 파일이 원본과 같음"이 구조적으로 성립합니다. TASK-10·11은 2.3의 자리를 씁니다. TASK-12는 `file:readText`로 읽습니다. 걸리는 것은 찾지 못했습니다.
 

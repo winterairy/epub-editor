@@ -119,6 +119,8 @@ export const channelInputs = {
   "project:pickAndOpen": z.object(L).strict(),
   "project:openRecent": z.object({ ...L, id: z.uuid() }).strict(),
   "project:close": z.object(S).strict(),
+  // 열린 프로젝트 폴더를 휴지통으로 보낸다(2026-12-11 사용자 요청).
+  "project:delete": z.object(S).strict(),
   "project:save": saveRequestSchema,
   "file:readText": z.object({ ...S, path: relPath }).strict(),
   "file:readBytes": z.object({ ...S, ref: z.discriminatedUnion("kind", [
@@ -140,7 +142,6 @@ export const channelInputs = {
   "epub:cancel": empty,
 } as const;
 export type Channel = keyof typeof channelInputs;
-export const channels = Object.keys(channelInputs) as Channel[];
 
 /** main→renderer 이벤트 채널. */
-export const eventChannels = { command: "editor:command", closeRequested: "app:close-requested", epubProgress: "epub:progress" } as const;
+export const eventChannels = { closeRequested: "app:close-requested", epubProgress: "epub:progress" } as const;

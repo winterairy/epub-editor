@@ -1,17 +1,17 @@
-import { BookOpenIcon } from "@heroicons/react/24/outline";
-import type { Command } from "../../../../shared/commands";
+import { DocumentPlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "../ui/button";
 
-// 열린 파일이 없을 때 편집 영역 자리에 보이는 시작 화면.
-export function WelcomeScreen({ onCommand }: { onCommand: (command: Command) => void }) {
+// 책은 열려 있지만 열린 파일이 없을 때 편집 영역 자리. 책 안에서 할 일만 보여 준다(새 책·최근 프로젝트는 파일 메뉴).
+export function WelcomeScreen({ onAddPage }: { onAddPage: () => void }) {
   return (
     <div className="welcome">
-      <BookOpenIcon className="empty-icon size-10" aria-hidden="true" />
-      <h1>당신의 이야기를 책으로</h1>
-      <p>새 책을 시작하거나 탐색기에서 장을 선택하세요.</p>
-      <Button variant="ghost" onClick={() => onCommand("new")}>새 책 만들기</Button>
-      <Button variant="ghost" onClick={() => onCommand("open")}>최근 프로젝트</Button>
-      <Button variant="ghost" onClick={() => onCommand("import")}>DOCX 가져오기</Button>
+      <p>책 탐색기에서 파일을 고르세요.</p>
+      <Button variant="ghost" onClick={onAddPage}><DocumentPlusIcon aria-hidden="true" /> 새 페이지 만들기</Button>
+      <dl className="welcome-keys">
+        <dt>저장</dt><dd>Ctrl+S</dd>
+        <dt>책 전체 검색</dt><dd>Ctrl+Shift+F</dd>
+        <dt>사이드바 표시/숨기기</dt><dd>Ctrl+B</dd>
+      </dl>
     </div>
   );
 }

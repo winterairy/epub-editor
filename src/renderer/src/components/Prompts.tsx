@@ -6,11 +6,12 @@ export type Prompt =
   | { kind: "unsaved"; action: string }
   | { kind: "recovery"; updatedAt: string; fileCount: number; changedOutside: number }
   | { kind: "discardRecovery" }
-  | { kind: "missing"; title: string; displayPath: string };
+  | { kind: "missing"; title: string; displayPath: string }
+  | { kind: "deleteProject"; title: string; displayPath: string; unsaved: boolean; browser: boolean };
 
 // 앱 화면 안의 질문(design.md 4.4, 5.4): 미저장 변경, 복구, 복구본 버리기 확인, 없어진 최근 폴더.
 export function Prompts({ prompt, onAnswer }: { prompt: Prompt | null; onAnswer: (answer: string) => void }) {
-  const cancel = prompt?.kind === "unsaved" ? "cancel" : prompt?.kind === "recovery" ? null : prompt?.kind === "discardRecovery" ? "cancel" : "keep";
+  const cancel = prompt?.kind === "recovery" ? null : prompt?.kind === "missing" ? "keep" : "cancel";
   return (
     <AlertDialog open={prompt !== null} onOpenChange={(open) => { if (!open && cancel) onAnswer(cancel); }}>
       <AlertDialogContent onEscapeKeyDown={(event) => { if (!cancel) event.preventDefault(); }}>
@@ -66,6 +67,24 @@ export function Prompts({ prompt, onAnswer }: { prompt: Prompt | null; onAnswer:
             <AlertDialogFooter>
               <AlertDialogCancel>목록에 두기</AlertDialogCancel>
               <AlertDialogAction onClick={(event) => { event.preventDefault(); onAnswer("remove"); }}>목록에서 지우기</AlertDialogAction>
+            </AlertDialogFooter>
+          </>
+        )}
+        {prompt?.kind === "deleteProject" && (
+          <>
+            <AlertDialogHeader>
+              <AlertDialogTitle>이 프로젝트를 삭제할까요?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {prompt.title || "제목 없는 책"}의 폴더({prompt.displayPath})를{" "}
+                {prompt.browser ? "지웁니다. 브라우저 개발 모드에는 휴지통이 없어 되살릴 수 없습니다." : "Windows 휴지통으로 보냅니다. 휴지통에서 되살릴 수 있습니다."}
+                {prompt.unsaved ? " 저장하지 않은 변경도 함께 사라집니다." : ""} 삭제하면 처음 화면으로 돌아갑니다.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>취소</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={(event) => { event.preventDefault(); onAnswer("confirm"); }}>
+                {prompt.browser ? "삭제" : "휴지통으로 보내기"}
+              </AlertDialogAction>
             </AlertDialogFooter>
           </>
         )}

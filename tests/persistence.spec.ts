@@ -279,3 +279,20 @@ test("복구본 보관이 실패하면 상태바에 표시하고, 편집과 저�
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(editor).toContainText("보관 실패 중에도 쓴 글 계속");
 });
+
+test("파일 메뉴에서 이 프로젝트를 삭제하면 확인한 뒤 처음 화면으로 돌아가고 최근 목록에서 빠진다", async ({ page }) => {
+  await createBook(page, "지울 책");
+  await page.getByRole("menuitem", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitem", { name: "이 프로젝트 삭제…", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "이 프로젝트를 삭제할까요?" });
+  await expect(confirm).toContainText("지울 책");
+  await confirm.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "본문 편집" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitem", { name: "이 프로젝트 삭제…", exact: true }).click();
+  await confirm.getByRole("button", { name: "삭제", exact: true }).click();
+  const start = page.getByRole("main", { name: "시작 화면" });
+  await expect(start).toBeVisible();
+  await expect(start).not.toContainText("지울 책");
+  await expect(page.locator(".statusbar")).toContainText("프로젝트를 지웠습니다");
+});

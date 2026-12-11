@@ -11,6 +11,7 @@ export type PromptAnswer = {
   recovery: "recover" | "discard";
   discardRecovery: "confirm" | "cancel";
   missing: "remove" | "keep";
+  deleteProject: "confirm" | "cancel";
 };
 
 type PromptValues = { prompt: Prompt | null; resolve: ((answer: string) => void) | null };

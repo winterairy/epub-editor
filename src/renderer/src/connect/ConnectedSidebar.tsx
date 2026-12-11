@@ -10,6 +10,7 @@ import { runCommand } from "../commands/dispatch";
 import type { DocKind } from "../lib/documents";
 import { useProject } from "../state/project-state";
 import { SIDEBAR_WIDTH, useWorkbench } from "../state/workbench-state";
+import { useCodeOnly } from "./use-code-only";
 
 const kindOfRole = (role: string): DocKind => (role === "image" ? "image" : role === "style" ? "css" : "html");
 
@@ -24,9 +25,11 @@ export function ConnectedSidebar() {
   const setSidebarWidth = useWorkbench((s) => s.setSidebarWidth);
   const setSearchQuery = useWorkbench((s) => s.setSearchQuery);
   const openDoc = useWorkbench((s) => s.openDoc);
+  const previewDoc = useWorkbench((s) => s.previewDoc);
   const title = useProject((s) => s.book.title);
   const docs = useProject((s) => s.docs);
   const trashEntries = useProject((s) => s.trash);
+  const codeOnly = useCodeOnly(docs);
   if (!open) return null;
   const trashItems = trashEntries.map((entry) => ({
     id: entry.id, name: entry.displayName ?? basename(entry.originalPath), path: entry.originalPath, kind: kindOfRole(entry.role),
@@ -41,8 +44,8 @@ export function ConnectedSidebar() {
       onResize={setSidebarWidth}
     >
       {activity === "explorer" && (
-        <ExplorerPanel title={title} docs={docs} trash={trashItems} activeId={activeId}
-          onOpen={openDoc} onAdd={(kind, afterId) => addDocument(kind, afterId)}
+        <ExplorerPanel title={title} docs={docs} codeOnly={codeOnly} trash={trashItems} activeId={activeId}
+          onOpen={previewDoc} onPin={openDoc} onAdd={(kind, afterId) => addDocument(kind, afterId)}
           onDuplicate={(id) => {
             const doc = docs.find((item) => item.id === id);
             if (doc) addDocument(doc.kind, id, true);
@@ -51,10 +54,10 @@ export function ConnectedSidebar() {
           onSettings={() => runCommand("settings")} />
       )}
       {activity === "search" && (
-        <SearchPanel query={searchQuery} docs={docs} onQueryChange={setSearchQuery} onOpen={openDoc} />
+        <SearchPanel query={searchQuery} docs={docs} onQueryChange={setSearchQuery} onOpen={previewDoc} />
       )}
       {activity === "media" && (
-        <MediaPanel images={docs.filter((doc) => doc.kind === "image")} onAdd={() => void importImages()} onOpen={openDoc} />
+        <MediaPanel images={docs.filter((doc) => doc.kind === "image")} onAdd={() => void importImages()} onOpen={previewDoc} />
       )}
       {activity === "templates" && <TemplatesPanel onChoose={(template) => void startNewBook(template)} />}
     </Sidebar>

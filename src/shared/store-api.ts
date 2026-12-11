@@ -1,7 +1,6 @@
 // ProjectStore(design.md 8절): renderer가 저장을 쓰는 유일한 길. 4.3의 채널과 같은 입출력을 가진 함수 묶음이다.
 // ElectronStore는 preload의 window.desktop을, BrowserStore는 같은 core를 renderer 번들 안에서 부른다.
 
-import type { Command } from "./commands";
 import type {
   Channel, EpubProgress, FileEntry, ProjectSnapshot, RecentItem, RecoveryState, Result, SaveRequest, SaveResult, StagedImage,
 } from "./ipc";
@@ -23,6 +22,8 @@ export interface StoreRequests {
   pickAndOpen(input: L): Promise<Result<ProjectSnapshot> | null>;
   openRecent(input: L & { id: string }): Promise<Result<ProjectSnapshot>>;
   closeProject(input: S): Promise<void>;
+  /** 열린 프로젝트 폴더를 휴지통으로 보내고(브라우저 UI 모드는 지움) 최근 목록에서 지운 뒤 세션을 닫는다. */
+  deleteProject(input: S): Promise<Result<{ displayPath: string }>>;
   save(input: SaveRequest): Promise<SaveResult>;
   readText(input: S & { path: string }): Promise<Result<ReadTextValue>>;
   readBytes(input: S & { ref: { kind: "file"; path: string } | { kind: "staged"; stageId: string } }): Promise<Result<{ bytes: Uint8Array; mediaType: string }>>;
@@ -42,7 +43,6 @@ export interface StoreRequests {
 
 export interface ProjectStore extends StoreRequests {
   readonly kind: "electron" | "browser";
-  onCommand(listener: (command: Command) => void): () => void;
   onCloseRequested(listener: () => void): () => void;
   onEpubProgress(listener: (progress: EpubProgress) => void): () => void;
 }
@@ -58,6 +58,7 @@ export const channelMethods = {
   "project:pickAndOpen": "pickAndOpen",
   "project:openRecent": "openRecent",
   "project:close": "closeProject",
+  "project:delete": "deleteProject",
   "project:save": "save",
   "file:readText": "readText",
   "file:readBytes": "readBytes",

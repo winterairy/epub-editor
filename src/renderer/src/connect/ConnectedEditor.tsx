@@ -1,16 +1,34 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
 import { EditorArea } from "../components/editor/EditorArea";
 import { FileTabs } from "../components/editor/FileTabs";
 import { Tabs } from "../components/ui/tabs";
 import { WelcomeScreen } from "../components/workbench/WelcomeScreen";
 import { runCommand } from "../commands/dispatch";
-import { ensureImage } from "../commands/items";
-import type { Doc } from "../lib/documents";
-import { joinBody, splitBody } from "../lib/xhtml-body";
+import { richReasonText } from "../commands/errors";
+import { addDocument, ensureImage } from "../commands/items";
+import { isDirtyDoc, type Doc } from "../lib/documents";
+import { joinBody, splitBody, type BodyParts } from "../lib/xhtml-body";
+import { formatBlockReason } from "../lib/xhtml/check";
+import { setXhtmlFormatter } from "../monaco";
+import { docToXhtml } from "../lib/xhtml/rich-doc";
+import { cssReader, rememberRichOutput, richCheckFor } from "../lib/xhtml/rich-cache";
+import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
+import { resolveHref } from "../../../shared/paths";
+import { decodeEntities } from "../../../shared/xml-scan";
 import { projectState, useProject } from "../state/project-state";
 import { useWorkbench, workbenchState } from "../state/workbench-state";
+import { useCodeOnly } from "./use-code-only";
+
+/** 본문 파일이 쓰는 이미지(img의 src)를 Blob URL로 읽어 둔다. */
+function loadImages(doc: Doc): Promise<unknown> {
+  const paths = new Set<string>();
+  for (const match of doc.text.matchAll(/<img\b[^>]*?\ssrc\s*=\s*("([^"]*)"|'([^']*)')/g)) {
+    const target = resolveHref(doc.id, decodeEntities(match[2] ?? match[3] ?? ""));
+    if (target.kind === "path") paths.add(target.path);
+  }
+  return Promise.all([...paths].map((path) => ensureImage(path)));
+}
 
 // 가운데 열(파일 탭, 편집 영역, 하단 패널)에 탭·모드·미리보기 상태와 열린 책의 파일을 잇는다.
 // Tiptap 편집기는 앱이 켜져 있는 동안 하나만 살도록 항상 떠 있는 이 컴포넌트가 만든다(design.md 13.7).
@@ -25,60 +43,98 @@ export function ConnectedEditor({ children }: {
   const previewOpen = useWorkbench((s) => s.previewOpen);
   const setActiveId = useWorkbench((s) => s.setActiveId);
   const closeTab = useWorkbench((s) => s.closeTab);
+  const previewId = useWorkbench((s) => s.previewId);
+  const pinTab = useWorkbench((s) => s.pinTab);
   const docs = useProject((s) => s.docs);
   // 책이 바뀌거나 복구로 내용이 통째로 바뀌면 같은 경로의 파일이어도 내용을 다시 넣는다.
   const revision = useProject((s) => s.revision);
   const setText = useProject((s) => s.setText);
+  const codeOnly = useCodeOnly(docs);
+  /** 일반 편집에 들어올 때의 원문과 그때의 직렬화 결과(R0). 편집 결과가 R0과 같으면 원문으로 되돌린다(design.md 7.6). */
+  const entry = useRef<{ id: string; text: string; parts: BodyParts; baseline: string } | null>(null);
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: richExtensions(),
     content: "",
     editorProps: { attributes: { "aria-label": "본문 편집", role: "textbox" } },
     onUpdate: ({ editor }) => {
-      const id = workbenchState.getState().activeId;
-      const doc = projectState.getState().docs.find((item) => item.id === id);
-      const parts = doc && splitBody(doc.text);
-      if (parts) projectState.getState().setText(id, joinBody(parts, editor.getHTML()));
+      const current = entry.current;
+      if (!current || current.id !== workbenchState.getState().activeId) return;
+      const body = docToXhtml(editor.state.doc);
+      const text = body === current.baseline ? current.text : joinBody(current.parts, body);
+      rememberRichOutput(current.id, text, editor.state.doc, body);
+      projectState.getState().setText(current.id, text);
     },
   });
   const active = docs.find((doc) => doc.id === activeId);
-  const richDoc = active?.kind === "html" && mode === "rich" ? active : undefined;
-  const splittable = richDoc ? splitBody(richDoc.text) !== null : true;
+  const check = active?.kind === "html" ? richCheckFor(active, docs) : null;
+  const blocked = check && !check.ok ? richReasonText(check.reasons[0]) : null;
+  const richReady = check?.ok === true;
+  // 이미지 src는 이 본문 파일의 위치를 기준으로 프로젝트의 이미지 파일에 잇는다.
+  const resolveImage = (src: string) => {
+    const target = active ? resolveHref(active.id, src) : null;
+    return target?.kind === "path" ? docs.find((doc) => doc.id === target.path)?.imageUrl : undefined;
+  };
+  setImageResolver(resolveImage);
+  // 코드 편집의 "문서 정렬": <body> 안쪽만 정렬한다. XML 오류나 공백의 뜻을 바꾸는 CSS가 있으면 정렬하지 않고 알린다(7.5).
+  setXhtmlFormatter(active?.kind === "html" ? (text) => {
+    const reason = formatBlockReason(text, active.id, cssReader(projectState.getState().docs));
+    if (reason) {
+      workbenchState.getState().setNotice(`문서 정렬을 하지 않았습니다. ${richReasonText(reason)}`);
+      return null;
+    }
+    const parts = splitBody(text)!;
+    return joinBody(parts, parts.inner);
+  } : null);
   // 파일이나 모드가 바뀔 때만 편집기에 내용을 넣는다. 입력 중에는 다시 넣지 않는다.
   useEffect(() => {
-    const doc = projectState.getState().docs.find((item) => item.id === activeId);
-    if (doc?.kind === "html" && mode === "rich" && editor) {
-      const parts = splitBody(doc.text);
-      if (parts) editor.commands.setContent(parts.inner, { emitUpdate: false });
-    }
-  }, [activeId, mode, editor, revision]);
-  // <body>를 찾지 못한 문서는 일반 편집으로 열지 않는다(코드 편집으로 연다).
+    const { docs } = projectState.getState();
+    const doc = docs.find((item) => item.id === activeId);
+    entry.current = null;
+    if (doc?.kind !== "html" || mode !== "rich" || !editor) return;
+    const result = richCheckFor(doc, docs);
+    if (!result.ok) return;
+    let cancelled = false;
+    // 본문이 쓰는 이미지를 먼저 읽어 두어 편집기에 바로 보이게 한다.
+    void loadImages(doc).then(() => {
+      if (cancelled) return;
+      editor.commands.setContent(result.doc.toJSON(), { emitUpdate: false });
+      entry.current = { id: doc.id, text: doc.text, parts: result.parts, baseline: result.baseline };
+    });
+    return () => {
+      cancelled = true;
+    };
+    // 코드 편집에서 차단 이유를 없애 일반 편집이 가능해진 때에도 다시 넣는다(전역 모드는 그대로 "rich"일 수 있음).
+  }, [activeId, mode, editor, revision, richReady]);
+  // 미리보기 탭의 내용을 고치면 고정한다(VS Code와 같음).
+  const activeDirty = active ? isDirtyDoc(active) : false;
   useEffect(() => {
-    if (!splittable) {
-      workbenchState.getState().setMode("code");
-      workbenchState.getState().setNotice("본문(<body>)을 찾지 못해 코드 편집으로 열었습니다.");
-    }
-  }, [splittable]);
+    if (activeDirty && previewId === activeId) pinTab(activeId);
+  }, [activeDirty, previewId, activeId, pinTab]);
   useEffect(() => {
     if (active?.kind === "image" && !active.imageUrl) void ensureImage(active.id);
-  }, [active]);
+    // 코드 편집 중에도 미리보기에 이미지가 보이게 한다.
+    if (active?.kind === "html" && previewOpen) void loadImages(active);
+  }, [active, previewOpen]);
   const tabs = tabIds.map((id) => docs.find((doc) => doc.id === id)).filter((doc): doc is Doc => Boolean(doc));
   return (
     <Tabs value={activeId} onValueChange={setActiveId} className="main-column">
-      <FileTabs tabs={tabs} activeId={activeId} onClose={closeTab} />
+      <FileTabs tabs={tabs} codeOnly={codeOnly} previewId={previewId} activeId={activeId} onClose={closeTab} onPin={pinTab} />
       {active ? (
         <EditorArea
           key={revision}
           doc={active}
-          mode={splittable ? mode : "code"}
+          mode={blocked ? "code" : mode}
+          blockedReason={blocked}
           previewOpen={previewOpen}
           editor={editor}
+          resolveImage={resolveImage}
           onMode={runCommand}
           onPreview={() => runCommand("preview")}
           onExport={() => runCommand("export")}
           onCodeChange={setText}
         />
       ) : (
-        <WelcomeScreen onCommand={runCommand} />
+        <WelcomeScreen onAddPage={() => addDocument("html")} />
       )}
       {children}
     </Tabs>

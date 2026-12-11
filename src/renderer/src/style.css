@@ -61,7 +61,15 @@ input {
   align-items: center;
   gap: 14px;
   padding: 0 14px;
+  /* Electron에서 오른쪽에 겹쳐 그려지는 창 버튼 자리를 비운다. 브라우저에서는 env()가 없어 14px. */
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 14px);
   border-bottom: 1px solid var(--line);
+  /* 빈 곳을 끌면 창이 옮겨지고, 두 번 누르면 최대화된다. 누를 수 있는 것은 끌기에서 뺀다. */
+  app-region: drag;
+}
+.titlebar button,
+.titlebar [role="menubar"] {
+  app-region: no-drag;
 }
 .brand {
   display: flex;
@@ -75,13 +83,6 @@ input {
 .brand b {
   color: #e3e9ef;
   font-weight: 600;
-}
-.titlebar nav {
-  display: flex;
-}
-.titlebar nav button {
-  padding: 5px 8px;
-  font-size: 12px;
 }
 .book-title {
   margin: 0 auto;
@@ -621,17 +622,29 @@ summary {
   text-align: center;
   overflow: auto;
 }
-.welcome h1 {
-  font-size: 25px;
-  font-weight: 500;
-}
 .welcome p {
   color: #95a3af;
 }
 .welcome button {
-  display: block;
   margin: 10px auto;
   color: var(--studio-accent);
+}
+.welcome-keys {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 24px;
+  font-size: 12px;
+  color: #95a3af;
+}
+.welcome-keys dt {
+  text-align: right;
+}
+.welcome-keys dd {
+  margin: 0;
+  text-align: left;
+  font-family: "D2Coding", Consolas, monospace;
 }
 .bottom-panel {
   gap: 0;
@@ -1052,4 +1065,26 @@ dialog p {
 }
 .status-warning {
   color: var(--warning);
+}
+
+/* 코드 편집 전용 안내(AC-04-11, 18). 색만으로 구분하지 않도록 굵은 머리말을 둔다. */
+.code-only-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--warning-subtle, #3a3320);
+  border-bottom: 1px solid var(--line);
+}
+.tiptap img {
+  max-width: 100%;
+  height: auto;
+}
+.code-only-badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--muted-foreground);
 }

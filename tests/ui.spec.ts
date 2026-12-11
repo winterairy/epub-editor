@@ -106,6 +106,8 @@ test("설정 Select와 Dialog를 키보드로 조작하고 툴팁을 표시한�
 
 test("파일 탭과 편집 모드를 방향키로 전환한다", async ({ page }) => {
   await createBook(page);
+  // 처음 연 파일은 미리보기 탭이므로 고정해 두고 다른 파일을 연다.
+  await page.getByRole("tab", { name: /^1장/ }).dblclick();
   await page.getByRole("button", { name: "스타일", exact: true }).click();
   await page.getByRole("tab", { name: /^1장/ }).focus();
   await page.keyboard.press("ArrowRight");
@@ -161,6 +163,7 @@ test("destructive 버튼의 글자는 어둡고 배경과의 대비가 4.5:1 이
 
 test("키보드로 파일 탭에 포커스가 가면 외곽선이 보인다 (AC-01-51)", async ({ page }) => {
   await createBook(page);
+  await page.getByRole("tab", { name: /^1장/ }).dblclick();
   await page.getByRole("button", { name: "스타일", exact: true }).click();
   const tab = page.getByRole("tab", { name: /^1장/ });
   await tab.focus();
@@ -211,4 +214,28 @@ test("저장·새 책·열기 화면에는 데모 문구가 없고, 아직 데�
   await page.getByRole("menuitem", { name: "파일", exact: true }).click();
   await page.getByRole("menuitem", { name: /^EPUB\/PDF 내보내기/ }).click();
   await expect(page.getByRole("dialog")).toContainText("내보내기 (데모)");
+});
+
+test("사이드바에서 한 번 누른 파일은 미리보기 탭 하나에서 바뀌고, 두 번 누르거나 고치면 고정된다", async ({ page }) => {
+  await createBook(page);
+  const tabs = page.getByRole("tablist", { name: "파일 탭" }).getByRole("tab");
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs.first()).toContainText("(미리보기)");
+  await page.getByRole("button", { name: "스타일", exact: true }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: /^스타일/ })).toHaveClass(/italic/);
+  await page.getByRole("button", { name: "nav.xhtml", exact: true }).click();
+  await expect(tabs).toHaveCount(1);
+  // 두 번 누르면 고정 탭이 되고, 다음에 누른 파일은 새 미리보기 탭으로 열린다.
+  await page.getByRole("button", { name: "1장", exact: true }).dblclick();
+  await expect(tabs).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: /^1장/ })).not.toContainText("(미리보기)");
+  await page.getByRole("button", { name: "스타일", exact: true }).click();
+  await expect(tabs).toHaveCount(2);
+  // 미리보기 탭의 내용을 고치면 고정된다.
+  await page.locator(".monaco-editor .view-lines").click();
+  await page.keyboard.type("/* 가 */");
+  await expect(page.getByRole("tab", { name: /^스타일/ })).not.toContainText("(미리보기)");
+  await page.getByRole("button", { name: "nav.xhtml", exact: true }).click();
+  await expect(tabs).toHaveCount(3);
 });
