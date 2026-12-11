@@ -8,7 +8,9 @@ import { runCommand } from "../commands/dispatch";
 import { richReasonText } from "../commands/errors";
 import { addDocument, ensureImage } from "../commands/items";
 import { isDirtyDoc, type Doc } from "../lib/documents";
-import { joinBody, type BodyParts } from "../lib/xhtml-body";
+import { joinBody, splitBody, type BodyParts } from "../lib/xhtml-body";
+import { formatBlockReason } from "../lib/xhtml/check";
+import { setXhtmlFormatter } from "../monaco";
 import { docToXhtml } from "../lib/xhtml/rich-doc";
 import { richCheckFor } from "../lib/xhtml/rich-cache";
 import { richExtensions, setImageResolver } from "../lib/xhtml/schema";
@@ -71,6 +73,16 @@ export function ConnectedEditor({ children }: {
     return target?.kind === "path" ? docs.find((doc) => doc.id === target.path)?.imageUrl : undefined;
   };
   setImageResolver(resolveImage);
+  // 코드 편집의 "문서 정렬": <body> 안쪽만 정렬한다. XML 오류나 공백의 뜻을 바꾸는 CSS가 있으면 정렬하지 않고 알린다(7.5).
+  setXhtmlFormatter(active?.kind === "html" ? (text) => {
+    const reason = formatBlockReason(text, active.id, (path) => projectState.getState().docs.find((doc) => doc.id === path && doc.kind === "css")?.text);
+    if (reason) {
+      workbenchState.getState().setNotice(`문서 정렬을 하지 않았습니다. ${richReasonText(reason)}`);
+      return null;
+    }
+    const parts = splitBody(text)!;
+    return joinBody(parts, parts.inner);
+  } : null);
   // 파일이나 모드가 바뀔 때만 편집기에 내용을 넣는다. 입력 중에는 다시 넣지 않는다.
   useEffect(() => {
     const { docs } = projectState.getState();

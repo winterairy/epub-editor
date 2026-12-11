@@ -6,7 +6,11 @@ import { checkRichEditable, type RichCheck } from "./check";
 type Entry = { text: string; css: Map<string, string | undefined>; result: RichCheck };
 const cache = new Map<string, Entry>();
 
+/** 읽기 순서 밖의 XHTML(목차 문서 등)은 코드 편집 전용이다(AC-14-29). */
+const OUTSIDE_SPINE: RichCheck = { ok: false, reasons: [{ code: "OUTSIDE_SPINE", line: null, column: null }] };
+
 export function richCheckFor(doc: Doc, docs: Doc[]): RichCheck {
+  if (doc.role !== "body") return OUTSIDE_SPINE;
   const readCss = (path: string) => docs.find((item) => item.id === path && item.kind === "css")?.text;
   const entry = cache.get(doc.id);
   if (entry && entry.text === doc.text && [...entry.css].every(([path, text]) => readCss(path) === text)) return entry.result;

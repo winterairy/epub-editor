@@ -1,6 +1,22 @@
 import { useEffect, useRef } from "react";
 import { monaco } from "../../monaco";
 import type { Doc } from "../../lib/documents";
+import { parseXhtml } from "../../lib/xhtml/check";
+
+/** 본문 파일의 XML 문법 오류를 편집기에 표시한다(AC-04-19). 첫 오류 하나, 설명은 파서의 영어 문장(A-19). */
+function markXmlError(model: monaco.editor.ITextModel): void {
+  const parsed = parseXhtml(model.getValue());
+  const markers: monaco.editor.IMarkerData[] = [];
+  if ("error" in parsed) {
+    const line = Math.min(parsed.error.line ?? 1, model.getLineCount());
+    const column = parsed.error.column ?? 1;
+    markers.push({
+      severity: monaco.MarkerSeverity.Error, message: `XHTML 문법 오류: ${parsed.error.detail ?? ""}`.trim(),
+      startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: Math.max(column + 1, model.getLineMaxColumn(line)),
+    });
+  }
+  monaco.editor.setModelMarkers(model, "xhtml", markers);
+}
 
 // Monaco 코드 편집기. 파일·모드가 바뀌면 바깥에서 key를 바꿔 새로 만든다.
 // 처음 글만 읽고(design.md 13.3.1의 첫 규칙), 바뀐 글은 onChange로 올린다.
@@ -28,12 +44,20 @@ export function CodeEditor({ doc, onChange }: {
       padding: { top: 20 },
       ariaLabel: doc.kind === "css" ? "CSS 코드 편집" : "HTML 코드 편집",
     });
-    const subscription = instance.onDidChangeModelContent(() =>
-      initial.current.onChange(instance.getValue()),
-    );
+    const model = instance.getModel();
+    const html = doc.kind === "html";
+    if (html && model) markXmlError(model);
+    // 고친 뒤 500ms 동안 더 고치지 않으면 다시 검사한다(design.md 7.4).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const subscription = instance.onDidChangeModelContent(() => {
+      initial.current.onChange(instance.getValue());
+      if (!html || !model) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => markXmlError(model), 500);
+    });
     return () => {
+      clearTimeout(timer);
       subscription.dispose();
-      const model = instance.getModel();
       instance.dispose();
       model?.dispose();
     };

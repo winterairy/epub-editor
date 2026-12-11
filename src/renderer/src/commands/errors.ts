@@ -104,6 +104,7 @@ export function richReasonText(reason: Reason): string {
         : reason.detail === "HEAD_STYLE" ? `문서 머리의 <style>${at}` : `요소의 style 속성${at}`;
       return `공백이나 줄바꿈의 표시 방식을 바꾸는 CSS(${reason.name})가 적용되어 있습니다: ${where}.`;
     }
+    case "OUTSIDE_SPINE": return "읽기 순서 밖의 문서(목차 문서 등)는 코드 편집으로만 고칩니다.";
     case "ROUNDTRIP_MISMATCH":
       return reason.detail === "INLINE_NESTING"
         ? `서식 요소가 겹친 순서를 일반 편집이 그대로 유지할 수 없습니다${at}.`

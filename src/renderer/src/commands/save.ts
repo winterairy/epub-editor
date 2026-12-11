@@ -1,5 +1,6 @@
 import type { SaveRequest } from "../../../shared/ipc";
 import { isDirtyDoc } from "../lib/documents";
+import { parseXhtml } from "../lib/xhtml/check";
 import { projectState, sameBook } from "../state/project-state";
 import { workbenchState } from "../state/workbench-state";
 import { projectStore } from "../store";
@@ -63,7 +64,11 @@ export async function saveBook(): Promise<boolean> {
       return false;
     }
     const remaining = project().docs.some(isDirtyDoc);
-    workbench().setNotice(remaining ? "저장했습니다. 저장하는 동안 바뀐 내용은 미저장으로 남았습니다." : `저장했습니다 · ${open.displayPath}`);
+    // 문법 오류가 있어도 입력한 그대로 저장한다(AC-04-21, A-14). 저장했다는 것과 함께 오류가 남았음을 알린다.
+    const broken = [...sent].filter(([path, text]) => /\.x?html?$/i.test(path) && "error" in parseXhtml(text))
+      .map(([path]) => project().docs.find((doc) => doc.id === path)?.name ?? path);
+    const warning = broken.length ? ` · XHTML 문법 오류가 있는 채로 저장한 파일: ${broken.join(", ")}` : "";
+    workbench().setNotice(remaining ? `저장했습니다. 저장하는 동안 바뀐 내용은 미저장으로 남았습니다.${warning}` : `저장했습니다 · ${open.displayPath}${warning}`);
     return true;
   } finally {
     project().setBusy(false);

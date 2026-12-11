@@ -807,7 +807,7 @@ StarterKit 기본값을 그대로 쓰면 편집 등급조차 왕복이 깨집니
 
 ```ts
 type ReasonCode = "XML_ERROR" | "NO_BODY" | "BLOCKED_ELEMENT" | "BLOCKED_ATTRIBUTE" | "BLOCKED_NODE"
-                | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH";
+                | "WHITESPACE_CSS" | "ROUNDTRIP_MISMATCH" | "OUTSIDE_SPINE";
 type Reason = { code: ReasonCode; line: number | null; column: number | null;
                 name?: string; path?: string; detail?: string };
 ```
@@ -823,6 +823,7 @@ type Reason = { code: ReasonCode; line: number | null; column: number | null;
 | `BLOCKED_NODE` | `comment`(주석) / `cdata`(CDATA 구간) / `pi`(처리 지시문) | | | 그 토큰의 시작 |
 | `WHITESPACE_CSS` | 걸린 CSS 속성: `white-space` / `display` | 규칙이 있는 곳: `LINKED_CSS`(연결된 CSS 파일) / `HEAD_STYLE`(`head`의 `style`) / `STYLE_ATTR`(요소의 `style` 속성) | `LINKED_CSS`일 때만 그 CSS 파일의 프로젝트 기준 경로 | `LINKED_CSS`는 그 CSS 파일 안의 규칙 위치, `HEAD_STYLE`은 본문 파일 안의 규칙 위치(찾지 못하면 그 `<style>` 태그), `STYLE_ATTR`은 그 요소의 여는 태그. 규칙 위치를 찾는 방법과 한계는 7.5 |
 | `ROUNDTRIP_MISMATCH` | | 인라인 중첩이 원인이면 `INLINE_NESTING`, 아니면 없음 | | 처음 다른 요소 |
+| `OUTSIDE_SPINE` | | | | `null`. 읽기 순서 밖의 XHTML(목차 문서 등, AC-14-29). 판별 단계를 거치지 않고 바로 이 이유 |
 
 | # | 단계 | 걸리면 | AC |
 | --- | --- | --- | --- |
